@@ -1583,8 +1583,7 @@ render_html(
             <div class="eeg-title-wrap">
                 <div class="eeg-title-text">Dashboard Analisis Sinyal EEG</div>
                 <div class="eeg-sub-text">
-                    PhysioNet EEGMMIDB · {low_cut:g}–{high_cut:g} Hz ·
-                    {len(subjects_list)} Subjek
+                    PhysioNet EEGMMIDB
                 </div>
             </div>
         </div>

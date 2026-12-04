@@ -741,16 +741,13 @@ render_html(
 # 1. EMPAT MESIN KOMPUTASI LIVE TER-CACHE (@st.cache_data)
 # =====================================================================
 @st.cache_data
-def load_dashboard_assets() -> tuple[dict, dict, pd.DataFrame, dict]:
-    """Muat dashboard_signals_raw.npz, config, metrics baseline, dan Wilcoxon."""
+def load_dashboard_assets() -> tuple[dict, dict]:
+    """Muat dashboard_signals_raw.npz dan dashboard_config.json."""
     with open(DATA_DIR / "dashboard_config.json", encoding="utf-8") as f_cfg:
         cfg_data = json.load(f_cfg)
-    with open(DATA_DIR / "dashboard_wilcoxon.json", encoding="utf-8") as f_w:
-        wilx_base = json.load(f_w)
-    df_base = pd.read_csv(DATA_DIR / "dashboard_metrics.csv")
     with np.load(DATA_DIR / "dashboard_signals_raw.npz", allow_pickle=False) as npz:
         raw_store = {k: npz[k] for k in npz.files}
-    return raw_store, cfg_data, df_base, wilx_base
+    return raw_store, cfg_data
 
 
 @st.cache_data
@@ -823,7 +820,7 @@ def design_filters(
             lbl_f, role = f"{f_pt:g} Hz (Cutoff)", "Transisi"
             ok = True
         elif f_pt == 60.0:
-            lbl_f, role = "60.0 Hz (Notch)", "Stopband"
+            lbl_f, role = "60.0 Hz (Stopband)", "Stopband"
             ok = db_f < -20.0 and db_i < -10.0
         else:
             lbl_f, role = f"{f_pt:g} Hz (Pass)", "Passband"
@@ -906,7 +903,7 @@ def compute_population_metrics(
     epoch_tmax: float,
 ) -> tuple[pd.DataFrame, list[dict], list[dict], pd.DataFrame]:
     """Hitung metrik 20 subjek, Uji Wilcoxon 1 & 2, dan lateralisasi C3/C4 live."""
-    raw_store, cfg_data, _, _ = load_dashboard_assets()
+    raw_store, cfg_data = load_dashboard_assets()
     fs = float(cfg_data["SFREQ"])
     subjects = list(cfg_data["SUBJECTS"])
     channels_all = list(cfg_data["CHANNELS"])
@@ -1151,45 +1148,79 @@ def get_filtered_channel_signal(
     fir_order: int,
     iir_order: int,
     mode_filter: str,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Ekstrak sinyal notched kanal/regional & filter FIR/IIR secara live."""
-    raw_store, cfg_data, _, _ = load_dashboard_assets()
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Ekstrak sinyal notched & filter FIR/IIR per kanal (2D) serta rata-rata 1D."""
+    raw_store, cfg_data = load_dashboard_assets()
     fs = float(cfg_data["SFREQ"])
     channels_all = list(cfg_data["CHANNELS"])
     arr_2d = raw_store[f"sig_{subj_id}_{cond_code}"].astype(np.float64)
     times_s = raw_store[f"time_{subj_id}_{cond_code}"].astype(np.float64)
 
     if channel_sel == "Oksipital: O1+Oz+O2":
-        sig_notched = arr_2d[[channels_all.index(c) for c in ("O1", "Oz", "O2")]].mean(
-            axis=0
-        )
+        ch_idx = [channels_all.index(c) for c in ("O1", "Oz", "O2")]
     elif channel_sel == "Sensorimotor: C3+C4":
-        sig_notched = arr_2d[[channels_all.index(c) for c in ("C3", "C4")]].mean(axis=0)
+        ch_idx = [channels_all.index(c) for c in ("C3", "C4")]
     else:
-        sig_notched = arr_2d[channels_all.index(channel_sel)]
+        ch_idx = [channels_all.index(channel_sel)]
+    sig_notched_2d = arr_2d[ch_idx]
 
     flt = design_filters(low_cut, high_cut, fir_order, iir_order, fs)
     b_fir, a_fir, sos_iir = flt["b_fir"], flt["a_fir"], flt["sos_iir"]
     if mode_filter == "Zero-Phase (2 Arah)":
-        x_fir = signal.filtfilt(b_fir, a_fir, sig_notched)
-        x_iir = signal.sosfiltfilt(sos_iir, sig_notched)
+        x_fir_2d = signal.filtfilt(b_fir, a_fir, sig_notched_2d, axis=1)
+        x_iir_2d = signal.sosfiltfilt(sos_iir, sig_notched_2d, axis=1)
     else:
-        x_fir = signal.lfilter(b_fir, a_fir, sig_notched)
-        x_iir = signal.sosfilt(sos_iir, sig_notched)
-    return times_s, sig_notched, x_fir, x_iir
+        x_fir_2d = signal.lfilter(b_fir, a_fir, sig_notched_2d, axis=1)
+        x_iir_2d = signal.sosfilt(sos_iir, sig_notched_2d, axis=1)
+    return (
+        times_s,
+        sig_notched_2d.mean(axis=0),
+        x_fir_2d.mean(axis=0),
+        x_iir_2d.mean(axis=0),
+        x_fir_2d,
+        x_iir_2d,
+    )
+
+
+def _extract_mi_epochs_2d(
+    sig_2d: np.ndarray, subj_id: str, epoch_tmax: float, fs: float
+) -> np.ndarray:
+    """Potong epoch aktif T1/T2 (0..epoch_tmax s) per kanal untuk sesi MI."""
+    raw_store, _ = load_dashboard_assets()
+    onsets = raw_store[f"mi_onsets_{subj_id}"]
+    epoch_len = int(round(epoch_tmax * fs)) + 1
+    n_samp = sig_2d.shape[-1]
+    ep_list = [
+        sig_2d[:, int(st_i) : int(st_i) + epoch_len]
+        for st_i in onsets
+        if int(st_i) + epoch_len <= n_samp
+    ]
+    if not ep_list:
+        return sig_2d[np.newaxis, :, :]
+    return np.stack(ep_list, axis=0)
 
 
 def compute_windowed_fft(
-    sig_1d: np.ndarray, fs: float, window_sec: int
+    sig: np.ndarray, fs: float, window_sec: int
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Hitung spektrum amplitudo FFT berjendela seragam (µV) identik notebook."""
-    win_len = int(window_sec * fs)
-    if len(sig_1d) < win_len:
-        win_len = len(sig_1d)
-    n_seg = max(1, len(sig_1d) // win_len)
-    segs = sig_1d[: n_seg * win_len].reshape(n_seg, win_len)
+    """Hitung spektrum amplitudo FFT berjendela seragam (µV) per kanal/epoch."""
+    arr = np.asarray(sig, dtype=np.float64)
+    if arr.ndim == 3:
+        win_len = min(int(window_sec * fs), arr.shape[-1])
+        segs = arr[..., :win_len]
+        freqs = np.fft.rfftfreq(win_len, d=1.0 / fs)
+        amp_uv = ((2.0 / win_len) * np.abs(np.fft.rfft(segs, axis=-1))).mean(
+            axis=(0, 1)
+        )
+        return freqs, amp_uv
+    if arr.ndim == 1:
+        arr = arr[np.newaxis, :]
+    n_ch, n_samp = arr.shape
+    win_len = min(int(window_sec * fs), n_samp)
+    n_seg = max(1, n_samp // win_len)
+    segs = arr[:, : n_seg * win_len].reshape(n_ch, n_seg, win_len)
     freqs = np.fft.rfftfreq(win_len, d=1.0 / fs)
-    amp_uv = ((2.0 / win_len) * np.abs(np.fft.rfft(segs, axis=-1))).mean(axis=0)
+    amp_uv = ((2.0 / win_len) * np.abs(np.fft.rfft(segs, axis=-1))).mean(axis=(0, 1))
     return freqs, amp_uv
 
 
@@ -1197,7 +1228,7 @@ def run_benchmark_1way(
     low_cut: float, high_cut: float, fir_order: int, iir_order: int
 ) -> list[dict]:
     """Benchmark on-demand waktu komputasi 1 arah (lfilter vs sosfilt)."""
-    raw_store, cfg_data, _, _ = load_dashboard_assets()
+    raw_store, cfg_data = load_dashboard_assets()
     fs = float(cfg_data["SFREQ"])
     flt = design_filters(low_cut, high_cut, fir_order, iir_order, fs)
     b_fir, a_fir, sos_iir = flt["b_fir"], flt["a_fir"], flt["sos_iir"]
@@ -1316,8 +1347,6 @@ def fmt_p_html(p_val: float) -> str:
 # =====================================================================
 required_files = (
     "dashboard_config.json",
-    "dashboard_metrics.csv",
-    "dashboard_wilcoxon.json",
     "dashboard_signals_raw.npz",
 )
 missing_files = [f for f in required_files if not (DATA_DIR / f).exists()]
@@ -1329,7 +1358,7 @@ if missing_files:
     )
     st.stop()
 
-raw_store, cfg, df_metrics_base, wilx_base = load_dashboard_assets()
+raw_store, cfg = load_dashboard_assets()
 
 sfreq = float(cfg["SFREQ"])
 def_low = float(cfg["LOW_CUT"])
@@ -1355,6 +1384,7 @@ STATE_DEFAULTS = {
     "welch_window": "hann",
     "epoch_tmax": def_epoch_tmax,
     "fft_win_sec": def_win_sec,
+    "t1_fft_win_pill": f"{def_win_sec}s",
     "slice_win": def_slice,
     "t_rileks": float(def_rules["T_rileks"]),
     "t_aktif": float(def_rules["T_aktif"]),
@@ -1369,6 +1399,20 @@ def reset_all_defaults() -> None:
     """Kembalikan seluruh parameter sidebar ke konfigurasi default notebook."""
     for k_s, v_s in STATE_DEFAULTS.items():
         st.session_state[k_s] = v_s
+
+
+def _sync_fft_from_sidebar() -> None:
+    """Sinkronkan pill FFT Tab 1 saat WINDOW_SEC di sidebar berubah."""
+    st.session_state["t1_fft_win_pill"] = f"{int(st.session_state['fft_win_sec'])}s"
+
+
+def _sync_fft_from_pill() -> None:
+    """Sinkronkan WINDOW_SEC di sidebar saat pill FFT Tab 1 berubah."""
+    pill_val = st.session_state.get("t1_fft_win_pill")
+    if pill_val:
+        st.session_state["fft_win_sec"] = int(str(pill_val).replace("s", ""))
+    else:
+        st.session_state["t1_fft_win_pill"] = f"{int(st.session_state['fft_win_sec'])}s"
 
 
 # =====================================================================
@@ -1408,7 +1452,10 @@ with st.sidebar:
         key="bp_range",
     )
     if bp_lo >= bp_hi - 0.5:
-        bp_hi = min(75.0, round(bp_lo + 1.0, 1))
+        if bp_lo >= 74.0:
+            bp_lo, bp_hi = 74.0, 75.0
+        else:
+            bp_hi = min(75.0, round(bp_lo + 1.0, 1))
         st.warning("Guardrail: low_cut harus < high_cut (Nyquist 80 Hz).")
     low_cut, high_cut = float(bp_lo), float(bp_hi)
 
@@ -1468,6 +1515,7 @@ with st.sidebar:
                 "WINDOW_SEC FFT (s)",
                 [1, 2, 4],
                 key="fft_win_sec",
+                on_change=_sync_fft_from_sidebar,
             )
         )
 
@@ -1640,7 +1688,7 @@ with tab1:
 
     if not is_combo:
         c_code = COND_LABEL_TO_CODE[selected_session]
-        ts, x_notch, x_fir_f, x_iir_f = get_filtered_channel_signal(
+        ts, x_notch, x_fir_f, x_iir_f, x_fir_2d, x_iir_2d = get_filtered_channel_signal(
             selected_subject,
             c_code,
             selected_channel,
@@ -1659,15 +1707,59 @@ with tab1:
         rmse_sl = float(np.sqrt(np.mean(res_sl**2)))
         corr_sl = float(np.corrcoef(f_sl, i_sl)[0, 1])
 
-        # Welch PSD pada sinyal penuh kanal terpilih (parameter live)
-        nseg_t1 = min(nperseg_val, len(x_fir_f))
-        nov_t1 = min(noverlap_val, max(0, nseg_t1 - 1))
-        fw_t1, psd_f_t1 = signal.welch(
-            x_fir_f, fs=sfreq, window=welch_window, nperseg=nseg_t1, noverlap=nov_t1
-        )
-        _, psd_i_t1 = signal.welch(
-            x_iir_f, fs=sfreq, window=welch_window, nperseg=nseg_t1, noverlap=nov_t1
-        )
+        # Welch PSD per kanal (dan epoch aktif T1/T2 khusus sesi MI) identik notebook
+        if c_code == "MI":
+            ep_fir_t1 = _extract_mi_epochs_2d(
+                x_fir_2d, selected_subject, epoch_tmax_val, sfreq
+            )
+            ep_iir_t1 = _extract_mi_epochs_2d(
+                x_iir_2d, selected_subject, epoch_tmax_val, sfreq
+            )
+            nseg_t1 = min(nperseg_val, ep_fir_t1.shape[-1])
+            nov_t1 = min(noverlap_val, max(0, nseg_t1 - 1))
+            fw_t1, psd_f_ep = signal.welch(
+                ep_fir_t1,
+                fs=sfreq,
+                window=welch_window,
+                nperseg=nseg_t1,
+                noverlap=nov_t1,
+                axis=-1,
+            )
+            _, psd_i_ep = signal.welch(
+                ep_iir_t1,
+                fs=sfreq,
+                window=welch_window,
+                nperseg=nseg_t1,
+                noverlap=nov_t1,
+                axis=-1,
+            )
+            psd_f_t1 = psd_f_ep.mean(axis=(0, 1))
+            psd_i_t1 = psd_i_ep.mean(axis=(0, 1))
+            fft_src_f, fft_src_i = ep_fir_t1, ep_iir_t1
+            mi_meta_suffix = f" · MI Epoch T1/T2 (0–{epoch_tmax_val:g}s)"
+        else:
+            nseg_t1 = min(nperseg_val, x_fir_2d.shape[-1])
+            nov_t1 = min(noverlap_val, max(0, nseg_t1 - 1))
+            fw_t1, psd_f_ch = signal.welch(
+                x_fir_2d,
+                fs=sfreq,
+                window=welch_window,
+                nperseg=nseg_t1,
+                noverlap=nov_t1,
+                axis=-1,
+            )
+            _, psd_i_ch = signal.welch(
+                x_iir_2d,
+                fs=sfreq,
+                window=welch_window,
+                nperseg=nseg_t1,
+                noverlap=nov_t1,
+                axis=-1,
+            )
+            psd_f_t1 = psd_f_ch.mean(axis=0)
+            psd_i_t1 = psd_i_ch.mean(axis=0)
+            fft_src_f, fft_src_i = x_fir_2d, x_iir_2d
+            mi_meta_suffix = ""
         b_abs_f, b_rel_f = _band_powers_from_psd(fw_t1, psd_f_t1)
         b_abs_i, b_rel_i = _band_powers_from_psd(fw_t1, psd_i_t1)
 
@@ -1857,11 +1949,11 @@ with tab1:
                     fft_win_lbl = st.segmented_control(
                         "FFT Win",
                         options=["1s", "2s", "4s"],
-                        default=f"{fft_win_sec}s",
                         selection_mode="single",
                         required=True,
                         label_visibility="collapsed",
                         key="t1_fft_win_pill",
+                        on_change=_sync_fft_from_pill,
                         width="stretch",
                     )
                 with d_h3:
@@ -1876,8 +1968,13 @@ with tab1:
                         width="stretch",
                     )
                 w_sec_eff = int((fft_win_lbl or f"{fft_win_sec}s").replace("s", ""))
-                f_fft, amp_fir = compute_windowed_fft(x_fir_f, sfreq, w_sec_eff)
-                _, amp_iir = compute_windowed_fft(x_iir_f, sfreq, w_sec_eff)
+                f_fft, amp_fir = compute_windowed_fft(fft_src_f, sfreq, w_sec_eff)
+                _, amp_iir = compute_windowed_fft(fft_src_i, sfreq, w_sec_eff)
+                df_eff = (
+                    float(f_fft[1] - f_fft[0])
+                    if len(f_fft) > 1
+                    else 1.0 / max(1, w_sec_eff)
+                )
                 m_f = f_fft <= 45.0
                 use_db = fft_scale == "dB"
                 y_f = 20.0 * np.log10(amp_fir[m_f] + 1e-12) if use_db else amp_fir[m_f]
@@ -1889,7 +1986,7 @@ with tab1:
                         go.Scatter(
                             x=f_fft[m_f],
                             y=y_f,
-                            name=f"FIR (Δf={1.0 / w_sec_eff:.2f} Hz)",
+                            name=f"FIR (Δf={df_eff:.2f} Hz)",
                             line={"color": FIR_COLOR, "width": 1.4},
                         )
                     )
@@ -1898,7 +1995,7 @@ with tab1:
                         go.Scatter(
                             x=f_fft[m_f],
                             y=y_i,
-                            name=f"IIR (Δf={1.0 / w_sec_eff:.2f} Hz)",
+                            name=f"IIR (Δf={df_eff:.2f} Hz)",
                             line={"color": IIR_COLOR, "width": 1.4, "dash": "dash"},
                         )
                     )
@@ -1968,7 +2065,7 @@ with tab1:
                     f'<span class="meta-strip-val">{welch_window} · '
                     f"nperseg={nseg_t1} · noverlap={nov_t1} "
                     f"({nov_t1 / max(1, nseg_t1) * 100:.0f}%) · "
-                    f"Δf={sfreq / nseg_t1:.2f} Hz</span></div>"
+                    f"Δf={sfreq / nseg_t1:.2f} Hz{mi_meta_suffix}</span></div>"
                 )
 
             # (F) Tabel Daya Pita Absolut (µV²) & Relatif (%) — 5 Baris
@@ -2022,7 +2119,7 @@ with tab1:
         # Mode "Kombinasi 3 Kondisi" — 3 sub-jalur sejajar (EO, EC, MI)
         combo_sigs = {}
         for cc in ("EO", "EC", "MI"):
-            ts_c, xn_c, xf_c, xi_c = get_filtered_channel_signal(
+            ts_c, xn_c, xf_c, xi_c, xf_2d, xi_2d = get_filtered_channel_signal(
                 selected_subject,
                 cc,
                 selected_channel,
@@ -2035,21 +2132,62 @@ with tab1:
             m_c = (ts_c >= t_lo) & (ts_c <= t_hi)
             if np.sum(m_c) < 8:
                 m_c[: min(160, len(ts_c))] = True
-            nseg_c = min(nperseg_val, len(xf_c))
-            nov_c = min(noverlap_val, max(0, nseg_c - 1))
-            fw_c, pf_c = signal.welch(
-                xf_c, fs=sfreq, window=welch_window, nperseg=nseg_c, noverlap=nov_c
-            )
-            _, pi_c = signal.welch(
-                xi_c, fs=sfreq, window=welch_window, nperseg=nseg_c, noverlap=nov_c
-            )
+            if cc == "MI":
+                spec_f = _extract_mi_epochs_2d(
+                    xf_2d, selected_subject, epoch_tmax_val, sfreq
+                )
+                spec_i = _extract_mi_epochs_2d(
+                    xi_2d, selected_subject, epoch_tmax_val, sfreq
+                )
+                nseg_c = min(nperseg_val, spec_f.shape[-1])
+                nov_c = min(noverlap_val, max(0, nseg_c - 1))
+                fw_c, pf_ep = signal.welch(
+                    spec_f,
+                    fs=sfreq,
+                    window=welch_window,
+                    nperseg=nseg_c,
+                    noverlap=nov_c,
+                    axis=-1,
+                )
+                _, pi_ep = signal.welch(
+                    spec_i,
+                    fs=sfreq,
+                    window=welch_window,
+                    nperseg=nseg_c,
+                    noverlap=nov_c,
+                    axis=-1,
+                )
+                pf_c = pf_ep.mean(axis=(0, 1))
+                pi_c = pi_ep.mean(axis=(0, 1))
+            else:
+                spec_f, spec_i = xf_2d, xi_2d
+                nseg_c = min(nperseg_val, xf_2d.shape[-1])
+                nov_c = min(noverlap_val, max(0, nseg_c - 1))
+                fw_c, pf_ch = signal.welch(
+                    xf_2d,
+                    fs=sfreq,
+                    window=welch_window,
+                    nperseg=nseg_c,
+                    noverlap=nov_c,
+                    axis=-1,
+                )
+                _, pi_ch = signal.welch(
+                    xi_2d,
+                    fs=sfreq,
+                    window=welch_window,
+                    nperseg=nseg_c,
+                    noverlap=nov_c,
+                    axis=-1,
+                )
+                pf_c = pf_ch.mean(axis=0)
+                pi_c = pi_ch.mean(axis=0)
             combo_sigs[cc] = {
                 "t": ts_c[m_c],
                 "notch": xn_c[m_c],
                 "fir": xf_c[m_c],
                 "iir": xi_c[m_c],
-                "fir_full": xf_c,
-                "iir_full": xi_c,
+                "fir_full": spec_f,
+                "iir_full": spec_i,
                 "fw": fw_c,
                 "psd_f": pf_c,
                 "psd_i": pi_c,
@@ -2465,13 +2603,17 @@ with tab2:
             with b_c2:
                 run_bench = st.button("Jalankan", key="btn_run_bench", width="stretch")
 
+            curr_bench_sig = (low_cut, high_cut, fir_order, iir_order)
             if run_bench:
                 st.session_state["bench_results"] = run_benchmark_1way(
                     low_cut, high_cut, fir_order, iir_order
                 )
-                st.session_state["bench_sig"] = (fir_order, iir_order)
+                st.session_state["bench_sig"] = curr_bench_sig
 
-            if "bench_results" in st.session_state:
+            if (
+                "bench_results" in st.session_state
+                and st.session_state.get("bench_sig") == curr_bench_sig
+            ):
                 b_html = []
                 for br in st.session_state["bench_results"]:
                     b_html.append(
@@ -2485,6 +2627,14 @@ with tab2:
                     '<thead><tr><th>Sesi</th><th class="num">FIR (ms)</th>'
                     '<th class="num">IIR (ms)</th><th class="num">Perbandingan</th>'
                     f"</tr></thead><tbody>{''.join(b_html)}</tbody></table></div>"
+                )
+            elif "bench_results" in st.session_state:
+                render_html(
+                    '<div class="meta-strip" style="padding:7px 10px;">'
+                    '<span class="meta-strip-val">'
+                    f"Parameter filter berubah (BP {low_cut:g}–{high_cut:g} Hz · "
+                    f"FIR {fir_order} / IIR {iir_order}). "
+                    "Klik [Jalankan] untuk mengukur ulang.</span></div>"
                 )
             else:
                 render_html(
@@ -2663,52 +2813,108 @@ with tab3:
             pop_col = (
                 "Alpha_rel" if pop_metric_lbl == "Alpha Relatif (%)" else "Beta_rel"
             )
-            flt_plot = "IIR" if filter_view == "IIR" else "FIR"
-            col_plot = IIR_COLOR if flt_plot == "IIR" else FIR_COLOR
-            df_p3 = df_pop[df_pop["Filter"] == flt_plot]
-            piv_p3 = df_p3.pivot(
-                index="Subjek", columns="Kondisi_Code", values=pop_col
-            ).loc[subjects_list]
             x_conds = ["EO", "EC", "MI"]
             x_lbls = ["Mata Terbuka (EO)", "Mata Tertutup (EC)", "Motor Imagery (MI)"]
 
             fig_pop = go.Figure()
-            for s_id in subjects_list:
+            if filter_view == "Keduanya":
+                piv_f = (
+                    df_pop[df_pop["Filter"] == "FIR"]
+                    .pivot(index="Subjek", columns="Kondisi_Code", values=pop_col)
+                    .loc[subjects_list]
+                )
+                piv_i = (
+                    df_pop[df_pop["Filter"] == "IIR"]
+                    .pivot(index="Subjek", columns="Kondisi_Code", values=pop_col)
+                    .loc[subjects_list]
+                )
+                x_all = [x_l for x_l in x_lbls for _ in subjects_list]
+                y_fir_all = np.concatenate([piv_f[c].values for c in x_conds])
+                y_iir_all = np.concatenate([piv_i[c].values for c in x_conds])
+                fig_pop.add_trace(
+                    go.Box(
+                        x=x_all,
+                        y=y_fir_all,
+                        name="FIR",
+                        offsetgroup="FIR",
+                        marker_color=FIR_COLOR,
+                        fillcolor="rgba(0, 117, 106, 0.16)",
+                    )
+                )
+                fig_pop.add_trace(
+                    go.Box(
+                        x=x_all,
+                        y=y_iir_all,
+                        name="IIR",
+                        offsetgroup="IIR",
+                        marker_color=IIR_COLOR,
+                        fillcolor="rgba(217, 93, 34, 0.16)",
+                    )
+                )
                 fig_pop.add_trace(
                     go.Scatter(
                         x=x_lbls,
-                        y=[piv_p3.loc[s_id, c] for c in x_conds],
-                        mode="lines",
-                        line={"color": "rgba(100, 116, 139, 0.22)", "width": 1.0},
-                        showlegend=False,
-                        hoverinfo="skip",
+                        y=[float(piv_f[c].mean()) for c in x_conds],
+                        mode="lines+markers",
+                        name="Grand Avg (FIR)",
+                        line={"color": FIR_COLOR, "width": 2.2},
+                        marker={"symbol": "diamond", "size": 8, "color": FIR_COLOR},
                     )
                 )
-            for c_code, x_l in zip(x_conds, x_lbls):
                 fig_pop.add_trace(
-                    go.Box(
-                        x=[x_l] * len(subjects_list),
-                        y=piv_p3[c_code].values,
-                        name=c_code,
-                        marker_color=col_plot,
-                        fillcolor="rgba(0, 117, 106, 0.14)"
-                        if flt_plot == "FIR"
-                        else "rgba(217, 93, 34, 0.14)",
-                        showlegend=False,
-                        width=0.38,
+                    go.Scatter(
+                        x=x_lbls,
+                        y=[float(piv_i[c].mean()) for c in x_conds],
+                        mode="lines+markers",
+                        name="Grand Avg (IIR)",
+                        line={"color": IIR_COLOR, "width": 2.2, "dash": "dash"},
+                        marker={"symbol": "circle", "size": 7, "color": IIR_COLOR},
                     )
                 )
-            means_ga = [float(piv_p3[c].mean()) for c in x_conds]
-            fig_pop.add_trace(
-                go.Scatter(
-                    x=x_lbls,
-                    y=means_ga,
-                    mode="lines+markers",
-                    name=f"Grand Average ({flt_plot})",
-                    line={"color": "#0F172A", "width": 2.2},
-                    marker={"symbol": "diamond", "size": 8, "color": col_plot},
+                fig_pop.update_layout(boxmode="group", boxgap=0.25, boxgroupgap=0.12)
+            else:
+                flt_plot = "IIR" if filter_view == "IIR" else "FIR"
+                col_plot = IIR_COLOR if flt_plot == "IIR" else FIR_COLOR
+                df_p3 = df_pop[df_pop["Filter"] == flt_plot]
+                piv_p3 = df_p3.pivot(
+                    index="Subjek", columns="Kondisi_Code", values=pop_col
+                ).loc[subjects_list]
+                for s_id in subjects_list:
+                    fig_pop.add_trace(
+                        go.Scatter(
+                            x=x_lbls,
+                            y=[piv_p3.loc[s_id, c] for c in x_conds],
+                            mode="lines",
+                            line={"color": "rgba(100, 116, 139, 0.22)", "width": 1.0},
+                            showlegend=False,
+                            hoverinfo="skip",
+                        )
+                    )
+                for c_code, x_l in zip(x_conds, x_lbls):
+                    fig_pop.add_trace(
+                        go.Box(
+                            x=[x_l] * len(subjects_list),
+                            y=piv_p3[c_code].values,
+                            name=c_code,
+                            marker_color=col_plot,
+                            fillcolor="rgba(0, 117, 106, 0.14)"
+                            if flt_plot == "FIR"
+                            else "rgba(217, 93, 34, 0.14)",
+                            showlegend=False,
+                            width=0.38,
+                        )
+                    )
+                means_ga = [float(piv_p3[c].mean()) for c in x_conds]
+                fig_pop.add_trace(
+                    go.Scatter(
+                        x=x_lbls,
+                        y=means_ga,
+                        mode="lines+markers",
+                        name=f"Grand Average ({flt_plot})",
+                        line={"color": "#0F172A", "width": 2.2},
+                        marker={"symbol": "diamond", "size": 8, "color": col_plot},
+                    )
                 )
-            )
             apply_base_layout(
                 fig_pop, "", pop_metric_lbl or "Alpha Relatif (%)", height=412
             )
@@ -2786,47 +2992,137 @@ with tab3:
                     width="stretch",
                 )
             lat_col = "Mu" if (lat_band or "Mu").startswith("Mu") else "Beta"
-            lat_flt = "IIR" if filter_view == "IIR" else "FIR"
-            df_l = (
-                df_lat[df_lat["Filter"] == lat_flt]
-                .groupby(["Tugas", "Kanal"], as_index=False)[lat_col]
-                .mean()
-            )
-            fig_lat = go.Figure()
-            for ch_l, ch_c in (("C3", FIR_COLOR), ("C4", IIR_COLOR)):
-                sub_c = df_l[df_l["Kanal"] == ch_l].set_index("Tugas")
-                ys = [
-                    float(sub_c.loc[t, lat_col]) if t in sub_c.index else 0.0
-                    for t in ("T1 (Kiri)", "T2 (Kanan)")
-                ]
-                fig_lat.add_trace(
-                    go.Bar(
-                        x=["T1 (Kiri)", "T2 (Kanan)"],
-                        y=ys,
-                        name=f"Kanal {ch_l} ({lat_flt})",
-                        marker_color=ch_c,
-                        text=[f"{v:.1f}" for v in ys],
-                        textposition="outside",
-                        textfont={"family": "JetBrains Mono, monospace", "size": 10.5},
-                    )
+            if filter_view == "Keduanya":
+                df_l_all = df_lat.groupby(["Filter", "Tugas", "Kanal"], as_index=False)[
+                    lat_col
+                ].mean()
+                fig_lat = make_subplots(
+                    rows=1,
+                    cols=2,
+                    shared_yaxes=True,
+                    subplot_titles=("Filter FIR", "Filter IIR"),
+                    horizontal_spacing=0.08,
                 )
-            fig_lat.update_layout(barmode="group", bargap=0.28)
-            apply_base_layout(
-                fig_lat,
-                "Tugas Motor Imagery",
-                f"Daya {lat_col} (µV²)",
-                height=275,
-            )
-            fig_lat.update_layout(hovermode="closest")
-            max_lat = float(df_l[lat_col].max()) if not df_l.empty else 1.0
-            fig_lat.update_yaxes(range=[0.0, max_lat * 1.24])
+                for col_i, flt_n in ((1, "FIR"), (2, "IIR")):
+                    df_lf = df_l_all[df_l_all["Filter"] == flt_n]
+                    for ch_l, ch_c in (("C3", FIR_COLOR), ("C4", IIR_COLOR)):
+                        sub_c = df_lf[df_lf["Kanal"] == ch_l].set_index("Tugas")
+                        ys = [
+                            float(sub_c.loc[t, lat_col]) if t in sub_c.index else 0.0
+                            for t in ("T1 (Kiri)", "T2 (Kanan)")
+                        ]
+                        fig_lat.add_trace(
+                            go.Bar(
+                                x=["T1 (Kiri)", "T2 (Kanan)"],
+                                y=ys,
+                                name=f"Kanal {ch_l}",
+                                showlegend=(col_i == 1),
+                                marker_color=ch_c,
+                                text=[f"{v:.1f}" for v in ys],
+                                textposition="outside",
+                                textfont={
+                                    "family": "JetBrains Mono, monospace",
+                                    "size": 10.0,
+                                },
+                            ),
+                            row=1,
+                            col=col_i,
+                        )
+                max_lat = float(df_l_all[lat_col].max()) if not df_l_all.empty else 1.0
+                fig_lat.update_layout(
+                    template="plotly_white",
+                    barmode="group",
+                    bargap=0.28,
+                    height=275,
+                    margin={"t": 50, "b": 40, "l": 50, "r": 12},
+                    hovermode="closest",
+                    paper_bgcolor="#FFFFFF",
+                    plot_bgcolor="#FFFFFF",
+                    legend={
+                        "orientation": "h",
+                        "y": 1.22,
+                        "yanchor": "bottom",
+                        "x": 0.0,
+                        "font": {"family": "Inter, sans-serif", "size": 10.5},
+                    },
+                    font={
+                        "family": "Inter, sans-serif",
+                        "size": 11,
+                        "color": "#1E293B",
+                    },
+                )
+                fig_lat.update_annotations(font_size=10.5)
+                fig_lat.update_xaxes(
+                    title_text="Tugas Motor Imagery",
+                    title_font={"size": 10.5},
+                    showline=True,
+                    linecolor="#D5DFE6",
+                    tickfont={"family": "JetBrains Mono, monospace", "size": 9.8},
+                )
+                fig_lat.update_yaxes(
+                    range=[0.0, max_lat * 1.24],
+                    showgrid=True,
+                    gridcolor="#EDF2F7",
+                    showline=True,
+                    linecolor="#D5DFE6",
+                    tickfont={"family": "JetBrains Mono, monospace", "size": 9.8},
+                )
+                fig_lat.update_yaxes(
+                    title_text=f"Daya {lat_col} (µV²)",
+                    title_font={"size": 11},
+                    row=1,
+                    col=1,
+                )
+            else:
+                lat_flt = "IIR" if filter_view == "IIR" else "FIR"
+                df_l = (
+                    df_lat[df_lat["Filter"] == lat_flt]
+                    .groupby(["Tugas", "Kanal"], as_index=False)[lat_col]
+                    .mean()
+                )
+                fig_lat = go.Figure()
+                for ch_l, ch_c in (("C3", FIR_COLOR), ("C4", IIR_COLOR)):
+                    sub_c = df_l[df_l["Kanal"] == ch_l].set_index("Tugas")
+                    ys = [
+                        float(sub_c.loc[t, lat_col]) if t in sub_c.index else 0.0
+                        for t in ("T1 (Kiri)", "T2 (Kanan)")
+                    ]
+                    fig_lat.add_trace(
+                        go.Bar(
+                            x=["T1 (Kiri)", "T2 (Kanan)"],
+                            y=ys,
+                            name=f"Kanal {ch_l} ({lat_flt})",
+                            marker_color=ch_c,
+                            text=[f"{v:.1f}" for v in ys],
+                            textposition="outside",
+                            textfont={
+                                "family": "JetBrains Mono, monospace",
+                                "size": 10.5,
+                            },
+                        )
+                    )
+                fig_lat.update_layout(barmode="group", bargap=0.28)
+                apply_base_layout(
+                    fig_lat,
+                    "Tugas Motor Imagery",
+                    f"Daya {lat_col} (µV²)",
+                    height=275,
+                )
+                fig_lat.update_layout(hovermode="closest")
+                max_lat = float(df_l[lat_col].max()) if not df_l.empty else 1.0
+                fig_lat.update_yaxes(range=[0.0, max_lat * 1.24])
             st.plotly_chart(fig_lat, width="stretch", config=PLOTLY_CONFIG)
 
     with r3_bot_r:
         with st.container(key="card_t3_d"):
             td_h1, td_h2 = st.columns([2.0, 1.1])
             with td_h1:
-                render_panel_header("Tabel Evaluasi 20 Subjek (FIR vs IIR)")
+                tbl_t3_title = (
+                    "Tabel Evaluasi 20 Subjek (FIR vs IIR)"
+                    if filter_view == "Keduanya"
+                    else f"Tabel Evaluasi 20 Subjek ({filter_view})"
+                )
+                render_panel_header(tbl_t3_title)
             with td_h2:
                 t3_cond_lbl = st.selectbox(
                     "Sesi",
@@ -2846,16 +3142,32 @@ with tab3:
                 .set_index("Subjek")[["Delta", "Theta", "Alpha", "Beta"]]
                 .loc[subjects_list]
             )
-            df_t3_disp = pd.DataFrame(
-                {
-                    "Subjek": subjects_list,
-                    "Theta FIR": df_tf["Theta"].round(2).values,
-                    "Alpha FIR": df_tf["Alpha"].round(2).values,
-                    "Beta FIR": df_tf["Beta"].round(2).values,
-                    "Alpha IIR": df_ti["Alpha"].round(2).values,
-                    "Selisih Alpha": (df_tf["Alpha"] - df_ti["Alpha"]).round(2).values,
-                }
-            )
+            if filter_view == "Keduanya":
+                df_t3_disp = pd.DataFrame(
+                    {
+                        "Subjek": subjects_list,
+                        "Theta FIR": df_tf["Theta"].round(2).values,
+                        "Alpha FIR": df_tf["Alpha"].round(2).values,
+                        "Beta FIR": df_tf["Beta"].round(2).values,
+                        "Theta IIR": df_ti["Theta"].round(2).values,
+                        "Alpha IIR": df_ti["Alpha"].round(2).values,
+                        "Beta IIR": df_ti["Beta"].round(2).values,
+                        "Selisih Alpha": (df_tf["Alpha"] - df_ti["Alpha"])
+                        .round(2)
+                        .values,
+                    }
+                )
+            else:
+                df_ts = df_tf if filter_view == "FIR" else df_ti
+                df_t3_disp = pd.DataFrame(
+                    {
+                        "Subjek": subjects_list,
+                        "Delta": df_ts["Delta"].round(2).values,
+                        "Theta": df_ts["Theta"].round(2).values,
+                        "Alpha": df_ts["Alpha"].round(2).values,
+                        "Beta": df_ts["Beta"].round(2).values,
+                    }
+                )
             st.dataframe(df_t3_disp, width="stretch", hide_index=True, height=275)
 
 # ---------------------------------------------------------------------

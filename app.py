@@ -819,6 +819,8 @@ def design_filters(
     mask_pb = (frek >= low_cut) & (frek <= high_cut)
     resp_fir_2 = resp_fir * np.conj(resp_fir)
     resp_iir_2 = resp_iir * np.conj(resp_iir)
+    mag_fir_2_db = 20.0 * np.log10(np.abs(resp_fir_2) + 1e-12)
+    mag_iir_2_db = 20.0 * np.log10(np.abs(resp_iir_2) + 1e-12)
     phase_fir_1 = np.unwrap(np.angle(resp_fir[mask_pb]))
     phase_iir_1 = np.unwrap(np.angle(resp_iir[mask_pb]))
     phase_fir_2 = np.unwrap(np.angle(resp_fir_2[mask_pb]))
@@ -837,27 +839,31 @@ def design_filters(
     gd_fir_2 = -np.gradient(np.unwrap(np.angle(resp_fir_2)), omega)
     gd_iir_2 = -np.gradient(np.unwrap(np.angle(resp_iir_2)), omega)
 
-    # Verifikasi magnitudo 1 arah pada DC & titik kritis
-    mid_pt = round(min(max(4.0, low_cut + 1.0), high_cut - 1.0), 1)
-    check_freqs = [0.0, low_cut, mid_pt, high_cut, 60.0]
+    # Verifikasi magnitudo 1 arah pada DC & titik kritis (anti-duplikat)
+    mid_pt = round((low_cut + high_cut) / 2.0, 2)
+    stop_hi = 60.0 if high_cut < 58.0 else min(78.0, round(high_cut + 5.0, 1))
+    check_specs = [
+        (0.0, "0.0 Hz (DC)", "Stopband"),
+        (low_cut, f"{low_cut:g} Hz (Cutoff)", "Transisi"),
+        (mid_pt, f"{mid_pt:g} Hz (Pass)", "Passband"),
+        (high_cut, f"{high_cut:g} Hz (Cutoff)", "Transisi"),
+        (stop_hi, f"{stop_hi:.1f} Hz (Stopband)", "Stopband"),
+    ]
+    check_freqs = [pt[0] for pt in check_specs]
     _, r_fir_chk = signal.freqz(b_fir, a_fir, worN=check_freqs, fs=fs)
     _, r_iir_chk = signal.sosfreqz(sos_iir, worN=check_freqs, fs=fs)
     db_fir_chk = 20.0 * np.log10(np.abs(r_fir_chk) + 1e-12)
     db_iir_chk = 20.0 * np.log10(np.abs(r_iir_chk) + 1e-12)
 
     verif_rows = []
-    for f_pt, db_f, db_i in zip(check_freqs, db_fir_chk, db_iir_chk):
+    for (f_pt, lbl_f, role), db_f, db_i in zip(check_specs, db_fir_chk, db_iir_chk):
         if f_pt == 0.0:
-            lbl_f, role = "0.0 Hz (DC)", "Stopband"
             ok = db_f < -10.0 and db_i < -20.0
-        elif np.isclose(f_pt, low_cut) or np.isclose(f_pt, high_cut):
-            lbl_f, role = f"{f_pt:g} Hz (Cutoff)", "Transisi"
-            ok = True
-        elif f_pt == 60.0:
-            lbl_f, role = "60.0 Hz (Stopband)", "Stopband"
+        elif role == "Stopband":
             ok = db_f < -20.0 and db_i < -10.0
+        elif role == "Transisi":
+            ok = True
         else:
-            lbl_f, role = f"{f_pt:g} Hz (Pass)", "Passband"
             ok = abs(db_f) < 3.0 and abs(db_i) < 3.0
         verif_rows.append(
             {
@@ -887,6 +893,8 @@ def design_filters(
         "frek": frek,
         "mag_fir_db": mag_fir_db,
         "mag_iir_db": mag_iir_db,
+        "mag_fir_2_db": mag_fir_2_db,
+        "mag_iir_2_db": mag_iir_2_db,
         "frek_pb": frek[mask_pb],
         "phase_fir_1": phase_fir_1,
         "phase_iir_1": phase_iir_1,
@@ -1067,7 +1075,11 @@ def compute_population_metrics(
             piv = df_f.pivot(index="Subjek", columns="Kondisi_Code", values=col_m).loc[
                 subjects
             ]
-            w_stat, p_val = wilcoxon(piv["EC"], piv["EO"])
+            diff_u1 = piv["EC"].values - piv["EO"].values
+            if np.allclose(diff_u1, 0.0):
+                w_stat, p_val = 0.0, 1.0
+            else:
+                w_stat, p_val = wilcoxon(piv["EC"], piv["EO"])
             uji1_rows.append(
                 {
                     "Filter": nama_filter,
@@ -1289,6 +1301,22 @@ def _compute_moving_rms(
     sq_pad = np.pad(sq, (pad_l, pad_r), mode="reflect") if n_len > 1 else sq
     kernel = np.ones(w, dtype=np.float64) / float(w)
     return np.sqrt(np.maximum(0.0, np.convolve(sq_pad, kernel, mode="valid")))
+
+
+def _slice_mask(ts: np.ndarray, t_lo: float, t_hi: float) -> np.ndarray:
+    """Bangun mask irisan waktu seragam (aman di ujung akhir sinyal)."""
+    at_end = t_hi >= float(ts[-1]) - 1e-6
+    m = (ts >= t_lo) & (ts <= t_hi) if at_end else (ts >= t_lo) & (ts < t_hi)
+    if np.sum(m) < 8:
+        m[: min(160, len(ts))] = True
+    return m
+
+
+def _safe_corr(a: np.ndarray, b: np.ndarray) -> float:
+    """Hitung korelasi Pearson aman anti-NaN saat sinyal hampir konstan."""
+    if np.std(a) < 1e-12 or np.std(b) < 1e-12:
+        return 0.0
+    return float(np.corrcoef(a, b)[0, 1])
 
 
 def run_benchmark_1way(
@@ -1738,9 +1766,9 @@ STATE_DEFAULTS = {
     "fft_win_sec": def_win_sec,
     "t1_fft_win_pill": f"{def_win_sec}s",
     "t1_sub_domain_pill": "Domain Waktu",
-    "t1_sub_freq_method": "FFT",
-    "t1_sub_freq_scale": "Linier",
-    "t1_sub_same_y": False,
+    "_persist_sub_method": "FFT",
+    "_persist_sub_scale": "Linier",
+    "_persist_sub_same_y": False,
     "slice_win": def_slice,
     "t_rileks": float(def_rules["T_rileks"]),
     "t_aktif": float(def_rules["T_aktif"]),
@@ -1755,6 +1783,9 @@ def reset_all_defaults() -> None:
     """Kembalikan seluruh parameter sidebar ke konfigurasi default notebook."""
     for k_s, v_s in STATE_DEFAULTS.items():
         st.session_state[k_s] = v_s
+    st.session_state["t1_sub_freq_method"] = "FFT"
+    st.session_state["t1_sub_freq_scale"] = "Linier"
+    st.session_state["t1_sub_same_y"] = False
 
 
 def _sync_fft_from_sidebar() -> None:
@@ -1822,6 +1853,11 @@ with st.sidebar:
             bp_hi = min(75.0, round(bp_lo + 1.0, 1))
         st.warning("Guardrail: low_cut harus < high_cut (Nyquist 80 Hz).")
     low_cut, high_cut = float(bp_lo), float(bp_hi)
+    if low_cut > 0.5 or high_cut < 45.0:
+        st.caption(
+            "Catatan: Bandpass di luar 0.5–45 Hz memotong sebagian pita klinis "
+            "EEG (Delta–Gamma)."
+        )
 
     fir_order = st.slider(
         "Orde FIR (Hamming)",
@@ -1839,10 +1875,12 @@ with st.sidebar:
     )
 
     with st.expander("Parameter Eksperimen", expanded=False):
+        if int(st.session_state["nperseg"]) < 160:
+            st.session_state["nperseg"] = 160
         nperseg_val = int(
             st.number_input(
                 "NPERSEG",
-                min_value=64,
+                min_value=160,
                 max_value=1024,
                 step=32,
                 key="nperseg",
@@ -1975,7 +2013,15 @@ with st.sidebar:
         )
 
 # Sticky Top Header Bar dengan Strip Telemetri Live (Tanpa Kartu KPI)
-p_wilx_alpha = min(r["p-value"] for r in uji1_rows if "Absolut" in r["Metrik"])
+show_fir = filter_view in ("Keduanya", "FIR")
+show_iir = filter_view in ("Keduanya", "IIR")
+active_u1_p = [
+    r["p-value"]
+    for r in uji1_rows
+    if "Absolut" in r["Metrik"]
+    and ((r["Filter"] == "FIR" and show_fir) or (r["Filter"] == "IIR" and show_iir))
+]
+p_wilx_alpha = min(active_u1_p) if active_u1_p else 1.0
 wilx_str = "p < 0.001" if p_wilx_alpha < 0.001 else f"p = {p_wilx_alpha:.3f}"
 delay_str = (
     "0 smp" if mode_filter == "Zero-Phase (2 Arah)" else f"{fir_order // 2} smp / NL"
@@ -2039,15 +2085,18 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs(
     ]
 )
 
-show_fir = filter_view in ("Keduanya", "FIR")
-show_iir = filter_view in ("Keduanya", "IIR")
-
 # ---------------------------------------------------------------------
 # TAB 1 — SINYAL & SPEKTRUM (3 BARIS BERPASANGAN: WAKTU vs FREKUENSI)
 # ---------------------------------------------------------------------
 with tab1:
     is_combo = selected_session == "Kombinasi 3 Kondisi"
     t_lo, t_hi = slice_window
+    f_plot_max = (
+        45.0
+        if high_cut <= 45.0
+        else min(78.0, float(np.ceil((high_cut + 5.0) / 5.0) * 5.0))
+    )
+    is_custom_bp = not (np.isclose(low_cut, 0.5) and np.isclose(high_cut, 45.0))
 
     if not is_combo:
         c_code = COND_LABEL_TO_CODE[selected_session]
@@ -2073,14 +2122,12 @@ with tab1:
             iir_order,
             mode_filter,
         )
-        m_sl = (ts >= t_lo) & (ts < t_hi)
-        if np.sum(m_sl) < 8:
-            m_sl[: min(160, len(ts))] = True
+        m_sl = _slice_mask(ts, t_lo, t_hi)
         t_sl = ts[m_sl]
         n_sl, f_sl, i_sl = x_notch[m_sl], x_fir_f[m_sl], x_iir_f[m_sl]
         res_sl = f_sl - i_sl
         rmse_sl = float(np.sqrt(np.mean(res_sl**2)))
-        corr_sl = float(np.corrcoef(f_sl, i_sl)[0, 1])
+        corr_sl = _safe_corr(f_sl, i_sl)
 
         # Welch PSD per kanal (dan epoch aktif T1/T2 khusus sesi MI) identik notebook
         if c_code == "MI":
@@ -2188,7 +2235,7 @@ with tab1:
             with st.container(key="card_t1_d"):
                 d_h1, d_h2, d_h3 = st.columns([1.85, 0.95, 0.75])
                 with d_h1:
-                    render_panel_header("Spektrum Amplitudo FFT (0–45 Hz)")
+                    render_panel_header(f"Spektrum Amplitudo FFT (0–{f_plot_max:g} Hz)")
                 with d_h2:
                     fft_win_lbl = st.segmented_control(
                         "FFT Win",
@@ -2219,7 +2266,7 @@ with tab1:
                     if len(f_fft) > 1
                     else 1.0 / max(1, w_sec_eff)
                 )
-                m_f = f_fft <= 45.0
+                m_f = f_fft <= f_plot_max
                 use_db = fft_scale == "dB"
                 y_f = 20.0 * np.log10(amp_fir[m_f] + 1e-12) if use_db else amp_fir[m_f]
                 y_i = 20.0 * np.log10(amp_iir[m_f] + 1e-12) if use_db else amp_iir[m_f]
@@ -2232,6 +2279,14 @@ with tab1:
                         line_color="#CBD5E1",
                         line_width=1.0,
                     )
+                if is_custom_bp:
+                    for bp_x in (low_cut, high_cut):
+                        fig_d.add_vline(
+                            x=bp_x,
+                            line_dash="dashdot",
+                            line_color="#475569",
+                            line_width=1.1,
+                        )
                 if show_fir:
                     fir_d_kw = {
                         "x": f_fft[m_f],
@@ -2345,8 +2400,10 @@ with tab1:
 
         with r1_row2_r:
             with st.container(key="card_t1_e"):
-                render_panel_header("Estimasi PSD Metode Welch (0.5–45 Hz)")
-                m_w = (fw_t1 >= 0.5) & (fw_t1 <= 45.0)
+                render_panel_header(
+                    f"Estimasi PSD Metode Welch (0.5–{f_plot_max:g} Hz)"
+                )
+                m_w = (fw_t1 >= 0.5) & (fw_t1 <= f_plot_max)
                 psd_f_lin = psd_f_t1[m_w]
                 psd_i_lin = psd_i_t1[m_w]
                 fig_e = go.Figure()
@@ -2369,6 +2426,14 @@ with tab1:
                             "color": "#2B3B48",
                         },
                     )
+                if is_custom_bp:
+                    for bp_x in (low_cut, high_cut):
+                        fig_e.add_vline(
+                            x=bp_x,
+                            line_dash="dashdot",
+                            line_color="#475569",
+                            line_width=1.1,
+                        )
                 y_pool = []
                 if show_fir:
                     fig_e.add_trace(
@@ -2415,9 +2480,17 @@ with tab1:
                 == "Domain Frekuensi"
             )
             sub_freq_method = str(
-                st.session_state.get("t1_sub_freq_method", "FFT") or "FFT"
+                st.session_state.get(
+                    "t1_sub_freq_method",
+                    st.session_state.get("_persist_sub_method", "FFT"),
+                )
+                or "FFT"
             )
             if is_freq_mode:
+                if "t1_sub_freq_method" not in st.session_state:
+                    st.session_state["t1_sub_freq_method"] = st.session_state.get(
+                        "_persist_sub_method", "FFT"
+                    )
                 sub_h1, sub_hm, sub_h2 = st.columns([1.85, 0.60, 0.85])
                 with sub_hm:
                     sub_freq_method = st.segmented_control(
@@ -2431,6 +2504,7 @@ with tab1:
                     )
                 if not sub_freq_method:
                     sub_freq_method = "FFT"
+                st.session_state["_persist_sub_method"] = sub_freq_method
                 with sub_h2:
                     sub_domain = st.segmented_control(
                         "Domain Sub-pita",
@@ -2457,30 +2531,25 @@ with tab1:
                 sub_domain = "Domain Waktu"
             with sub_h1:
                 if sub_domain == "Domain Waktu":
-                    sub_meta = (
-                        f"{selected_subject} · {c_code} · {time_ch_lbl} · "
-                        f"{t_lo:g}–{t_hi:g} dtk"
-                    )
-                elif sub_freq_method == "FFT":
-                    sub_meta = (
-                        f"{selected_subject} · {c_code} · {std_ch_lbl} · "
-                        f"FFT ({w_sec_eff}s, Δf={df_eff:.2f} Hz)"
-                    )
+                    sub_meta = f"{selected_subject} · {c_code} · {time_ch_lbl}"
                 else:
-                    nfft_vis = max(nseg_t1 * 4, 2048)
-                    sub_meta = (
-                        f"{selected_subject} · {c_code} · {std_ch_lbl} · "
-                        f"Welch SciPy ({welch_window}, nperseg={nseg_t1}, "
-                        f"nfft={nfft_vis})"
-                    )
+                    sub_meta = f"{selected_subject} · {c_code} · {std_ch_lbl}"
                 render_panel_header(
                     "Dekomposisi 5 Sub-pita EEG (Delta – Gamma)",
                     sub_meta,
                 )
 
-            sub_freq_scale = "Linier"
-            sub_same_y = False
+            sub_freq_scale = str(st.session_state.get("_persist_sub_scale", "Linier"))
+            sub_same_y = bool(st.session_state.get("_persist_sub_same_y", False))
             if sub_domain == "Domain Frekuensi":
+                if "t1_sub_freq_scale" not in st.session_state:
+                    st.session_state["t1_sub_freq_scale"] = st.session_state.get(
+                        "_persist_sub_scale", "Linier"
+                    )
+                if "t1_sub_same_y" not in st.session_state:
+                    st.session_state["t1_sub_same_y"] = bool(
+                        st.session_state.get("_persist_sub_same_y", False)
+                    )
                 sc_c1, sc_c2, sc_c3 = st.columns([1.8, 0.75, 0.75])
                 with sc_c2:
                     sub_freq_scale = st.segmented_control(
@@ -2499,6 +2568,8 @@ with tab1:
                         "Samakan Skala Y",
                         key="t1_sub_same_y",
                     )
+                st.session_state["_persist_sub_scale"] = sub_freq_scale
+                st.session_state["_persist_sub_same_y"] = bool(sub_same_y)
 
             if sub_domain == "Domain Waktu":
                 sub_items = []
@@ -2808,9 +2879,7 @@ with tab1:
                 iir_order,
                 mode_filter,
             )
-            m_c = (ts_c >= t_lo) & (ts_c <= t_hi)
-            if np.sum(m_c) < 8:
-                m_c[: min(160, len(ts_c))] = True
+            m_c = _slice_mask(ts_c, t_lo, t_hi)
             if cc == "MI":
                 spec_f = _extract_mi_epochs_2d(
                     xf_2d, selected_subject, epoch_tmax_val, sfreq
@@ -2874,12 +2943,6 @@ with tab1:
         act_full_k = "iir_full" if filter_view == "IIR" else "fir_full"
         act_psd_k = "psd_i" if filter_view == "IIR" else "psd_f"
         act_lbl = "IIR" if filter_view == "IIR" else "FIR"
-        std_combo_lbl = "EO/EC: O1+Oz+O2 · MI: C3+C4"
-        time_combo_lbl = (
-            "Otomatis"
-            if selected_channel == "Otomatis (Sesuai Sesi)"
-            else selected_channel
-        )
         std_combo_lbl = "EO/EC: O1+Oz+O2 · MI: C3+C4"
         time_combo_lbl = (
             "Otomatis"
@@ -3013,7 +3076,7 @@ with tab1:
                         _, amp_ci = compute_windowed_fft(
                             combo_sigs[cc]["iir_full"], sfreq, w_sec_c
                         )
-                        m_fc = ff_cf <= 45.0
+                        m_fc = ff_cf <= f_plot_max
                         yf_c, yi_c = amp_cf[m_fc], amp_ci[m_fc]
                         if len(yf_c):
                             max_amp_both = max(
@@ -3041,6 +3104,17 @@ with tab1:
                             row=2,
                             col=1,
                         )
+                    if is_custom_bp:
+                        for r_v in (1, 2):
+                            for bp_x in (low_cut, high_cut):
+                                fig_d3.add_vline(
+                                    x=bp_x,
+                                    line_dash="dashdot",
+                                    line_color="#475569",
+                                    line_width=1.1,
+                                    row=r_v,
+                                    col=1,
+                                )
                     for ann in fig_d3.layout.annotations:
                         ann.x = 0.0
                         ann.xanchor = "left"
@@ -3089,7 +3163,7 @@ with tab1:
                         ff_c, amp_c = compute_windowed_fft(
                             combo_sigs[cc][act_full_k], sfreq, w_sec_c
                         )
-                        m_fc = ff_c <= 45.0
+                        m_fc = ff_c <= f_plot_max
                         fig_d3.add_trace(
                             go.Scatter(
                                 x=ff_c[m_fc],
@@ -3098,10 +3172,18 @@ with tab1:
                                 line={"color": COND_PALETTE[cc], "width": 1.55},
                             )
                         )
+                    if is_custom_bp:
+                        for bp_x in (low_cut, high_cut):
+                            fig_d3.add_vline(
+                                x=bp_x,
+                                line_dash="dashdot",
+                                line_color="#475569",
+                                line_width=1.1,
+                            )
                     apply_base_layout(
                         fig_d3, "Frekuensi (Hz)", "Amplitudo (µV)", height=360
                     )
-                st.plotly_chart(fig_d3, width="stretch", config=PLOTLY_CONFIG)
+                st.plotly_chart(fig_d3, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
         # BARIS 2 — RESIDUAL / AMPLOP RMS WAKTU 3 KONDISI ↔ PSD WELCH 3 KONDISI
         r1c_row2_l, r1c_row2_r = st.columns(2, gap="small")
@@ -3119,7 +3201,7 @@ with tab1:
                         dc = combo_sigs[cc]
                         diff_c = dc["fir"] - dc["iir"]
                         rmse_c = float(np.sqrt(np.mean(diff_c**2)))
-                        r_c = float(np.corrcoef(dc["fir"], dc["iir"])[0, 1])
+                        r_c = _safe_corr(dc["fir"], dc["iir"])
                         rmse_3_list.append(rmse_c)
                         r_3_list.append(r_c)
                         res_3_items.append((cc, dc["t"], diff_c))
@@ -3231,9 +3313,12 @@ with tab1:
         with r1c_row2_r:
             with st.container(key="card_t1_c_e"):
                 welch3_hdr = (
-                    "Estimasi PSD Welch 3 Kondisi (FIR vs IIR · 0.5–45 Hz)"
+                    f"Estimasi PSD Welch 3 Kondisi (FIR vs IIR · 0.5–{f_plot_max:g} Hz)"
                     if filter_view == "Keduanya"
-                    else f"Estimasi PSD Welch 3 Kondisi ({act_lbl}, 0.5–45 Hz)"
+                    else (
+                        f"Estimasi PSD Welch 3 Kondisi "
+                        f"({act_lbl}, 0.5–{f_plot_max:g} Hz)"
+                    )
                 )
                 render_panel_header(welch3_hdr)
                 if filter_view == "Keduanya":
@@ -3273,7 +3358,7 @@ with tab1:
                         )
                     for cc in ("EO", "EC", "MI"):
                         fw_c = combo_sigs[cc]["fw"]
-                        m_wc = (fw_c >= 0.5) & (fw_c <= 45.0)
+                        m_wc = (fw_c >= 0.5) & (fw_c <= f_plot_max)
                         y_lin_f = combo_sigs[cc]["psd_f"][m_wc]
                         y_lin_i = combo_sigs[cc]["psd_i"][m_wc]
                         y_p3.extend([y_lin_f, y_lin_i])
@@ -3301,6 +3386,17 @@ with tab1:
                             row=2,
                             col=1,
                         )
+                    if is_custom_bp:
+                        for r_v in (1, 2):
+                            for bp_x in (low_cut, high_cut):
+                                fig_e3.add_vline(
+                                    x=bp_x,
+                                    line_dash="dashdot",
+                                    line_color="#475569",
+                                    line_width=1.1,
+                                    row=r_v,
+                                    col=1,
+                                )
                     for ann in fig_e3.layout.annotations[:2]:
                         ann.x = 0.0
                         ann.xanchor = "left"
@@ -3369,7 +3465,7 @@ with tab1:
                     y_p3 = []
                     for cc in ("EO", "EC", "MI"):
                         fw_c = combo_sigs[cc]["fw"]
-                        m_wc = (fw_c >= 0.5) & (fw_c <= 45.0)
+                        m_wc = (fw_c >= 0.5) & (fw_c <= f_plot_max)
                         y_lin = combo_sigs[cc][act_psd_k][m_wc]
                         y_p3.append(y_lin)
                         fig_e3.add_trace(
@@ -3381,6 +3477,14 @@ with tab1:
                                 line={"color": COND_PALETTE[cc], "width": 1.8},
                             )
                         )
+                    if is_custom_bp:
+                        for bp_x in (low_cut, high_cut):
+                            fig_e3.add_vline(
+                                x=bp_x,
+                                line_dash="dashdot",
+                                line_color="#475569",
+                                line_width=1.1,
+                            )
                     apply_base_layout(
                         fig_e3, "Frekuensi (Hz)", "PSD (µV²/Hz)", height=380
                     )
@@ -3388,12 +3492,18 @@ with tab1:
                     fig_e3.update_yaxes(
                         range=[0.0, max(1.0, float(y_all3.max()) * 1.26)]
                     )
-                st.plotly_chart(fig_e3, width="stretch", config=PLOTLY_CONFIG)
+                st.plotly_chart(fig_e3, width="stretch", config=PLOTLY_EXPORT_CONFIG)
+                nseg_mi_eff = min(nperseg_val, int(round(epoch_tmax_val * sfreq)) + 1)
+                nseg_combo_str = (
+                    f"{nperseg_val} (MI:{nseg_mi_eff})"
+                    if nseg_mi_eff < nperseg_val
+                    else f"{nperseg_val}"
+                )
                 render_html(
                     '<div class="welch-one-line">'
                     '<span class="meta-strip-lbl">Parameter Welch</span>'
                     f'<span class="meta-strip-val">{welch_window} · '
-                    f"nperseg={nperseg_val} · noverlap={noverlap_val} · "
+                    f"nperseg={nseg_combo_str} · noverlap={noverlap_val} · "
                     f"MI Epoch 0–{epoch_tmax_val:g}s</span></div>"
                 )
 
@@ -3608,11 +3718,19 @@ with tab2:
 
     with r2_top_l:
         with st.container(key="card_t2_a"):
+            is_two_way = mode_filter == "Zero-Phase (2 Arah)"
+            mag_hdr = (
+                f"Respons Magnitudo (2 Arah · |H(f)|²) · "
+                f"FIR {fir_order} vs IIR {iir_order}"
+                if is_two_way
+                else (
+                    f"Respons Magnitudo (1 Arah · |H(f)|) · "
+                    f"FIR {fir_order} vs IIR {iir_order}"
+                )
+            )
             t2a_h1, t2a_h2 = st.columns([2.0, 1.1])
             with t2a_h1:
-                render_panel_header(
-                    f"Respons Magnitudo · FIR {fir_order} vs IIR {iir_order}"
-                )
+                render_panel_header(mag_hdr)
             with t2a_h2:
                 mag_zoom = st.segmented_control(
                     "Zoom Mag",
@@ -3641,11 +3759,13 @@ with tab2:
                     layer="below",
                     line_width=0,
                 )
+            y_mag_fir = flt_res["mag_fir_2_db"] if is_two_way else flt_res["mag_fir_db"]
+            y_mag_iir = flt_res["mag_iir_2_db"] if is_two_way else flt_res["mag_iir_db"]
             if show_fir:
                 fig_mag.add_trace(
                     go.Scatter(
                         x=flt_res["frek"],
-                        y=flt_res["mag_fir_db"],
+                        y=y_mag_fir,
                         name=f"FIR Hamming (Orde {fir_order})",
                         line={"color": FIR_COLOR, "width": 1.9},
                     )
@@ -3654,13 +3774,16 @@ with tab2:
                 fig_mag.add_trace(
                     go.Scatter(
                         x=flt_res["frek"],
-                        y=flt_res["mag_iir_db"],
+                        y=y_mag_iir,
                         name=f"IIR Butterworth (Orde {iir_order} SOS)",
                         line={"color": IIR_COLOR, "width": 1.9, "dash": "dash"},
                     )
                 )
             fig_mag.add_hline(
-                y=-3.0, line_color=REF_COLOR, line_dash="dot", line_width=1.1
+                y=-6.0 if is_two_way else -3.0,
+                line_color=REF_COLOR,
+                line_dash="dot",
+                line_width=1.1,
             )
             fig_mag.add_vline(
                 x=low_cut, line_color=REF_COLOR, line_dash="dashdot", line_width=1.0
@@ -3675,7 +3798,7 @@ with tab2:
             apply_base_layout(fig_mag, "Frekuensi (Hz)", "Magnitudo (dB)", height=280)
             fig_mag.update_xaxes(range=[0.0, 10.0] if is_zoom else [0.0, 80.0])
             fig_mag.update_yaxes(range=[-65.0, 5.0])
-            st.plotly_chart(fig_mag, width="stretch", config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_mag, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
     with r2_top_r:
         with st.container(key="card_t2_b"):
@@ -3793,7 +3916,7 @@ with tab2:
             )
             fig_fg.update_yaxes(title_text="Fase (rad)", row=1, col=1)
             fig_fg.update_yaxes(title_text="GD (smp)", row=2, col=1)
-            st.plotly_chart(fig_fg, width="stretch", config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_fg, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
     with r2_bot_l:
         with st.container(key="card_t2_c"):
@@ -3982,7 +4105,7 @@ with tab2:
                 range=[-1.35, 1.35], scaleanchor="x2", scaleratio=1, row=1, col=2
             )
             fig_pz.update_annotations(font_size=10.5)
-            st.plotly_chart(fig_pz, width="stretch", config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_pz, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
             # Impulse Response h[n] (0-159 sampel)
             idx_n = np.arange(len(flt_res["h_fir"]))
@@ -4141,7 +4264,7 @@ with tab3:
                 fig_pop, "", pop_metric_lbl or "Alpha Relatif (%)", height=412
             )
             fig_pop.update_layout(hovermode="closest")
-            st.plotly_chart(fig_pop, width="stretch", config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_pop, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
     with r3_top_r:
         with st.container(key="card_t3_b"):
@@ -4333,7 +4456,7 @@ with tab3:
                 fig_lat.update_layout(hovermode="closest")
                 max_lat = float(df_l[lat_col].max()) if not df_l.empty else 1.0
                 fig_lat.update_yaxes(range=[0.0, max_lat * 1.24])
-            st.plotly_chart(fig_lat, width="stretch", config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_lat, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
     with r3_bot_r:
         with st.container(key="card_t3_d"):
@@ -4510,7 +4633,7 @@ with tab4:
                 ticktext=["EO (Fokus)", "EC (Rileks)", "MI (Aktif)"],
             )
             fig_abr.update_yaxes(type="log")
-            st.plotly_chart(fig_abr, width="stretch", config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_abr, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
     with r4_top_r:
         with st.container(key="card_t4_b"):
@@ -4571,7 +4694,7 @@ with tab4:
             )
             fig_cm.update_yaxes(autorange="reversed", showgrid=False, title_standoff=10)
             fig_cm.update_xaxes(showgrid=False, title_standoff=12)
-            st.plotly_chart(fig_cm, width="stretch", config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_cm, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
     with r4_bot_l:
         with st.container(key="card_t4_c"):
@@ -4618,6 +4741,9 @@ with tab4:
                 y=t_rileks, line_color=FIR_COLOR, line_dash="dot", row=1, col=1
             )
             fig_ind.add_hline(
+                y=batas_aktif_abr, line_color=IIR_COLOR, line_dash="dot", row=1, col=1
+            )
+            fig_ind.add_hline(
                 y=t_theta, line_color=IIR_COLOR, line_dash="dot", row=1, col=2
             )
             fig_ind.update_layout(
@@ -4648,13 +4774,18 @@ with tab4:
             row_ref = df_s4[
                 (df_s4["Filter"] == f_ref) & (df_s4["Kondisi_Code"] == c_ref)
             ].iloc[0]
+            zona_fokus_str = (
+                f"[{batas_aktif_abr:.2f}, {t_rileks:.2f}]"
+                if t_rileks > batas_aktif_abr
+                else "Tidak Valid (T_rileks ≤ 1/T_aktif)"
+            )
             render_html(
                 '<div class="meta-strip" style="margin-top:4px;padding:6px 10px;">'
                 f'<span class="meta-strip-lbl">{selected_subject} ({c_ref} · '
                 f"{f_ref})</span>"
                 f'<span class="meta-strip-val">NASA_EI = {row_ref["NASA_EI"]:.3f} · '
                 f"TBR = {row_ref['TBR']:.2f} · Zona Fokus = "
-                f"[{batas_aktif_abr:.2f}, {t_rileks:.2f}]</span></div>"
+                f"{zona_fokus_str}</span></div>"
             )
 
     with r4_bot_r:
@@ -4744,7 +4875,8 @@ with tab5:
     with col_d2:
         with st.container(key="card_t5_b"):
             render_panel_header(
-                "Verifikasi Event Anotasi Run 4 (T0, T1, T2) & Epoch Aktif",
+                "Verifikasi Event Anotasi Run 4 (T0, T1, T2) & Epoch Aktif "
+                "(Audit Default 4.0 s)",
                 f"Total T1+T2: {tot_act}",
             )
             ev_rows = []

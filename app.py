@@ -39,6 +39,28 @@ BAND_SPECS = [
 STATUS_CLASSES = ["Rileks", "Fokus", "Aktif", "Mengantuk"]
 TARGET_MAP_CODE = {"EO": "Fokus", "EC": "Rileks", "MI": "Aktif"}
 PLOTLY_CONFIG = {"displayModeBar": False}
+PLOTLY_EXPORT_CONFIG = {
+    "displayModeBar": "hover",
+    "displaylogo": False,
+    "modeBarButtonsToRemove": [
+        "zoom2d",
+        "pan2d",
+        "select2d",
+        "lasso2d",
+        "zoomIn2d",
+        "zoomOut2d",
+        "autoScale2d",
+        "resetScale2d",
+        "hoverClosestCartesian",
+        "hoverCompareCartesian",
+        "toggleSpikelines",
+    ],
+    "toImageButtonOptions": {
+        "format": "png",
+        "filename": "spektrum_subpita_eeg",
+        "scale": 4,
+    },
+}
 
 CHANNEL_OPTIONS = [
     "Otomatis (Sesuai Sesi)",
@@ -1389,28 +1411,33 @@ def _build_subband_freq_5rows_fig(
     b_abs_f: dict,
     b_abs_i: dict,
     fs: float,
+    fft_win_sec: int,
     welch_window: str,
     nperseg: int,
     noverlap: int,
     show_fir: bool,
     show_iir: bool,
-    height: int = 620,
+    scale_mode: str = "Linier",
+    same_y: bool = False,
+    height: int = 660,
 ) -> go.Figure:
-    """Bangun 5 baris memanjang (Delta–Gamma) Domain Frekuensi berbasis SciPy."""
+    """Bangun 5 baris memanjang (Delta–Gamma) Domain Frekuensi standar publikasi."""
     both_flt = show_fir and show_iir
+    use_db = scale_mode == "dB"
     arr_f = np.asarray(fft_src_f, dtype=np.float64)
     arr_i = np.asarray(fft_src_i, dtype=np.float64)
 
     if method == "FFT":
-        n_samp = arr_f.shape[-1]
-        freqs = rfftfreq(n_samp, d=1.0 / fs)
-        if arr_f.ndim == 3:
-            y_fir = ((2.0 / n_samp) * np.abs(rfft(arr_f, axis=-1))).mean(axis=(0, 1))
-            y_iir = ((2.0 / n_samp) * np.abs(rfft(arr_i, axis=-1))).mean(axis=(0, 1))
+        freqs, y_fir = compute_windowed_fft(arr_f, fs, fft_win_sec)
+        _, y_iir = compute_windowed_fft(arr_i, fs, fft_win_sec)
+        if use_db:
+            y_fir = 20.0 * np.log10(y_fir + 1e-12)
+            y_iir = 20.0 * np.log10(y_iir + 1e-12)
+            y_axis_lbl = "Magnitudo FFT (dB)"
+            unit = "dB"
         else:
-            y_fir = ((2.0 / n_samp) * np.abs(rfft(arr_f, axis=-1))).mean(axis=0)
-            y_iir = ((2.0 / n_samp) * np.abs(rfft(arr_i, axis=-1))).mean(axis=0)
-        y_axis_lbl = "Amplitudo FFT (µV)"
+            y_axis_lbl = "Amplitudo FFT (µV)"
+            unit = "µV"
         fir_w, iir_w, one_w = 1.25, 1.20, 1.25
         fir_fill = "rgba(0, 117, 106, 0.08)"
         one_alpha = 0.10
@@ -1440,7 +1467,13 @@ def _build_subband_freq_5rows_fig(
         else:
             y_fir = pf_v.mean(axis=0)
             y_iir = pi_v.mean(axis=0)
-        y_axis_lbl = "PSD (µV²/Hz)"
+        if use_db:
+            y_fir = 10.0 * np.log10(y_fir + 1e-12)
+            y_iir = 10.0 * np.log10(y_iir + 1e-12)
+            y_axis_lbl = "PSD (dB/Hz)"
+        else:
+            y_axis_lbl = "PSD (µV²/Hz)"
+        unit = "µV²"
         fir_w, iir_w, one_w = 1.50, 1.40, 1.50
         fir_fill = "rgba(0, 117, 106, 0.11)"
         one_alpha = 0.13
@@ -1455,52 +1488,63 @@ def _build_subband_freq_5rows_fig(
 
     sub_titles = []
     band_slices = []
+    global_vals = []
     for b_name, f_lo, f_hi, _, b_col in BAND_SPECS:
         m_b = (freqs >= f_lo) & (freqs <= f_hi)
         f_b = freqs[m_b]
         yf_b = y_fir[m_b]
         yi_b = y_iir[m_b]
         band_slices.append((b_name, f_lo, f_hi, b_col, f_b, yf_b, yi_b))
+        if show_fir and len(yf_b):
+            global_vals.append(yf_b)
+        if show_iir and len(yi_b):
+            global_vals.append(yi_b)
 
         if method == "FFT":
             if len(f_b) > 0:
                 idx_f = int(np.argmax(yf_b))
                 idx_i = int(np.argmax(yi_b))
-                pk_f_hz, pk_f_uv = float(f_b[idx_f]), float(yf_b[idx_f])
-                pk_i_hz, pk_i_uv = float(f_b[idx_i]), float(yi_b[idx_i])
+                pk_f_hz, pk_f_val = float(f_b[idx_f]), float(yf_b[idx_f])
+                pk_i_hz, pk_i_val = float(f_b[idx_i]), float(yi_b[idx_i])
             else:
-                pk_f_hz = pk_f_uv = pk_i_hz = pk_i_uv = 0.0
+                pk_f_hz = pk_f_val = pk_i_hz = pk_i_val = 0.0
             if both_flt:
                 sub_titles.append(
-                    f"<b>{b_name}</b> ({f_lo:g}–{f_hi:g} Hz) · "
-                    f"Puncak FIR: {pk_f_hz:.2f} Hz ({pk_f_uv:.2f} µV) | "
-                    f"IIR: {pk_i_hz:.2f} Hz ({pk_i_uv:.2f} µV)"
+                    f"<b>{b_name} ({f_lo:g}–{f_hi:g} Hz)</b>  —  "
+                    f"Peak FIR: {pk_f_hz:.2f} Hz ({pk_f_val:.1f} {unit}) | "
+                    f"IIR: {pk_i_hz:.2f} Hz ({pk_i_val:.1f} {unit})"
                 )
             else:
-                pk_hz, pk_uv = (pk_f_hz, pk_f_uv) if show_fir else (pk_i_hz, pk_i_uv)
+                pk_hz, pk_val = (pk_f_hz, pk_f_val) if show_fir else (pk_i_hz, pk_i_val)
                 sub_titles.append(
-                    f"<b>{b_name}</b> ({f_lo:g}–{f_hi:g} Hz) · "
-                    f"Puncak FFT: {pk_hz:.2f} Hz ({pk_uv:.2f} µV)"
+                    f"<b>{b_name} ({f_lo:g}–{f_hi:g} Hz)</b>  —  "
+                    f"Peak FFT: {pk_hz:.2f} Hz ({pk_val:.1f} {unit})"
                 )
         else:
             if both_flt:
                 sub_titles.append(
-                    f"<b>{b_name}</b> ({f_lo:g}–{f_hi:g} Hz) · "
-                    f"Daya FIR: {b_abs_f[b_name]:.2f} | "
-                    f"IIR: {b_abs_i[b_name]:.2f} µV²"
+                    f"<b>{b_name} ({f_lo:g}–{f_hi:g} Hz)</b>  —  "
+                    f"Daya FIR: {b_abs_f[b_name]:.1f} | "
+                    f"IIR: {b_abs_i[b_name]:.1f} µV²"
                 )
             else:
                 val_b = b_abs_f[b_name] if show_fir else b_abs_i[b_name]
                 sub_titles.append(
-                    f"<b>{b_name}</b> ({f_lo:g}–{f_hi:g} Hz) · "
-                    f"Daya Welch: {val_b:.2f} µV²"
+                    f"<b>{b_name} ({f_lo:g}–{f_hi:g} Hz)</b>  —  "
+                    f"Daya Welch: {val_b:.1f} µV²"
                 )
+
+    if global_vals:
+        g_all = np.concatenate(global_vals)
+        g_min, g_max = float(g_all.min()), float(g_all.max())
+    else:
+        g_min, g_max = 0.0, 1.0
 
     fig_sf = make_subplots(
         rows=5,
         cols=1,
         shared_xaxes=False,
-        vertical_spacing=0.115,
+        vertical_spacing=0.13,
         subplot_titles=sub_titles,
     )
 
@@ -1508,20 +1552,18 @@ def _build_subband_freq_5rows_fig(
         band_slices, start=1
     ):
         if both_flt:
-            fig_sf.add_trace(
-                go.Scatter(
-                    x=f_b,
-                    y=yf_b,
-                    mode="lines",
-                    name="FIR",
-                    line={"color": FIR_COLOR, "width": fir_w, "shape": "linear"},
-                    fill="tozeroy",
-                    fillcolor=fir_fill,
-                    showlegend=(r_idx == 1),
-                ),
-                row=r_idx,
-                col=1,
-            )
+            fir_kw = {
+                "x": f_b,
+                "y": yf_b,
+                "mode": "lines",
+                "name": "FIR",
+                "line": {"color": FIR_COLOR, "width": fir_w, "shape": "linear"},
+                "fill": None if use_db else "tozeroy",
+                "showlegend": (r_idx == 1),
+            }
+            if not use_db:
+                fir_kw["fillcolor"] = fir_fill
+            fig_sf.add_trace(go.Scatter(**fir_kw), row=r_idx, col=1)
             fig_sf.add_trace(
                 go.Scatter(
                     x=f_b,
@@ -1539,10 +1581,7 @@ def _build_subband_freq_5rows_fig(
                 row=r_idx,
                 col=1,
             )
-            max_y_band = max(
-                float(yf_b.max()) if len(yf_b) else 0.0,
-                float(yi_b.max()) if len(yi_b) else 0.0,
-            )
+            band_vals = [v for v in (yf_b, yi_b) if len(v)]
         else:
             y_one = yf_b if show_fir else yi_b
             h_hex = b_col.lstrip("#")
@@ -1550,28 +1589,42 @@ def _build_subband_freq_5rows_fig(
                 f"rgba({int(h_hex[0:2], 16)}, {int(h_hex[2:4], 16)}, "
                 f"{int(h_hex[4:6], 16)}, {one_alpha:.2f})"
             )
-            fig_sf.add_trace(
-                go.Scatter(
-                    x=f_b,
-                    y=y_one,
-                    mode="lines",
-                    name=b_name,
-                    line={"color": b_col, "width": one_w, "shape": "linear"},
-                    fill="tozeroy",
-                    fillcolor=fill_rgba,
-                    showlegend=False,
-                ),
-                row=r_idx,
-                col=1,
+            one_kw = {
+                "x": f_b,
+                "y": y_one,
+                "mode": "lines",
+                "name": b_name,
+                "line": {"color": b_col, "width": one_w, "shape": "linear"},
+                "fill": None if use_db else "tozeroy",
+                "showlegend": False,
+            }
+            if not use_db:
+                one_kw["fillcolor"] = fill_rgba
+            fig_sf.add_trace(go.Scatter(**one_kw), row=r_idx, col=1)
+            band_vals = [y_one] if len(y_one) else []
+
+        if same_y:
+            y_range = (
+                [g_min - 2.0, g_max + 3.0] if use_db else [0.0, max(0.05, g_max * 1.18)]
             )
-            max_y_band = float(y_one.max()) if len(y_one) else 0.0
+        else:
+            if band_vals:
+                b_all = np.concatenate(band_vals)
+                y_min_b, y_max_b = float(b_all.min()), float(b_all.max())
+            else:
+                y_min_b, y_max_b = 0.0, 0.0
+            y_range = (
+                [y_min_b - 2.0, y_max_b + 3.0]
+                if use_db
+                else [0.0, max(0.05, y_max_b * 1.18)]
+            )
 
         t0_b, dt_b = band_ticks[b_name]
         fig_sf.update_xaxes(
             range=[f_lo, f_hi], tick0=t0_b, dtick=dt_b, row=r_idx, col=1
         )
         fig_sf.update_yaxes(
-            range=[0.0, max(0.05, max_y_band * 1.18)],
+            range=y_range,
             nticks=3,
             row=r_idx,
             col=1,
@@ -1580,10 +1633,10 @@ def _build_subband_freq_5rows_fig(
     for ann, (_, _, _, b_col, _, _, _) in zip(fig_sf.layout.annotations, band_slices):
         ann.x = 0.0
         ann.xanchor = "left"
-        ann.yshift = 4
+        ann.yshift = 5
         ann.font = {
             "family": "JetBrains Mono, monospace",
-            "size": 9.8,
+            "size": 11,
             "color": b_col,
         }
 
@@ -1591,10 +1644,10 @@ def _build_subband_freq_5rows_fig(
         template="plotly_white",
         height=height,
         margin={
-            "t": 38 if both_flt else 26,
-            "b": 42,
-            "l": 56,
-            "r": 16,
+            "t": 44 if both_flt else 30,
+            "b": 46,
+            "l": 64,
+            "r": 18,
         },
         legend={
             "orientation": "h",
@@ -1612,17 +1665,27 @@ def _build_subband_freq_5rows_fig(
         gridcolor="#EDF2F7",
         showline=True,
         linecolor="#D5DFE6",
-        tickfont={"family": "JetBrains Mono, monospace", "size": 9.2},
+        tickfont={"family": "JetBrains Mono, monospace", "size": 10.5},
     )
-    fig_sf.update_xaxes(title_text="Frekuensi (Hz)", row=5, col=1)
+    fig_sf.update_xaxes(
+        title_text="Frekuensi (Hz)",
+        title_font={"family": "Inter, sans-serif", "size": 11.5, "color": "#334155"},
+        row=5,
+        col=1,
+    )
     fig_sf.update_yaxes(
         showgrid=True,
         gridcolor="#EDF2F7",
         showline=True,
         linecolor="#D5DFE6",
-        tickfont={"family": "JetBrains Mono, monospace", "size": 9.0},
+        tickfont={"family": "JetBrains Mono, monospace", "size": 10.5},
     )
-    fig_sf.update_yaxes(title_text=y_axis_lbl, title_font={"size": 10.5}, row=3, col=1)
+    fig_sf.update_yaxes(
+        title_text=y_axis_lbl,
+        title_font={"family": "Inter, sans-serif", "size": 11.5, "color": "#334155"},
+        row=3,
+        col=1,
+    )
     return fig_sf
 
 
@@ -1676,6 +1739,8 @@ STATE_DEFAULTS = {
     "t1_fft_win_pill": f"{def_win_sec}s",
     "t1_sub_domain_pill": "Domain Waktu",
     "t1_sub_freq_method": "FFT",
+    "t1_sub_freq_scale": "Linier",
+    "t1_sub_same_y": False,
     "slice_win": def_slice,
     "t_rileks": float(def_rules["T_rileks"]),
     "t_aktif": float(def_rules["T_aktif"]),
@@ -2195,7 +2260,7 @@ with tab1:
                     "Magnitudo (dB)" if use_db else "Amplitudo (µV)",
                     height=235,
                 )
-                st.plotly_chart(fig_d, width="stretch", config=PLOTLY_CONFIG)
+                st.plotly_chart(fig_d, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
         # BARIS 2 — VALIDASI FIR vs IIR (Residual / Histogram | PSD Welch)
         r1_row2_l, r1_row2_r = st.columns(2, gap="small")
@@ -2333,7 +2398,7 @@ with tab1:
                 if y_pool:
                     y_all = np.concatenate(y_pool)
                     fig_e.update_yaxes(range=[0.0, max(1.0, float(y_all.max()) * 1.24)])
-                st.plotly_chart(fig_e, width="stretch", config=PLOTLY_CONFIG)
+                st.plotly_chart(fig_e, width="stretch", config=PLOTLY_EXPORT_CONFIG)
                 render_html(
                     '<div class="welch-one-line">'
                     '<span class="meta-strip-lbl">Parameter Welch</span>'
@@ -2397,10 +2462,9 @@ with tab1:
                         f"{t_lo:g}–{t_hi:g} dtk"
                     )
                 elif sub_freq_method == "FFT":
-                    df_sub = sfreq / float(max(1, fft_src_f.shape[-1]))
                     sub_meta = (
                         f"{selected_subject} · {c_code} · {std_ch_lbl} · "
-                        f"FFT SciPy (Δf={df_sub:.3f} Hz)"
+                        f"FFT ({w_sec_eff}s, Δf={df_eff:.2f} Hz)"
                     )
                 else:
                     nfft_vis = max(nseg_t1 * 4, 2048)
@@ -2413,6 +2477,28 @@ with tab1:
                     "Dekomposisi 5 Sub-pita EEG (Delta – Gamma)",
                     sub_meta,
                 )
+
+            sub_freq_scale = "Linier"
+            sub_same_y = False
+            if sub_domain == "Domain Frekuensi":
+                sc_c1, sc_c2, sc_c3 = st.columns([1.8, 0.75, 0.75])
+                with sc_c2:
+                    sub_freq_scale = st.segmented_control(
+                        "Skala Sub-pita",
+                        options=["Linier", "dB"],
+                        selection_mode="single",
+                        required=True,
+                        label_visibility="collapsed",
+                        key="t1_sub_freq_scale",
+                        width="stretch",
+                    )
+                if not sub_freq_scale:
+                    sub_freq_scale = "Linier"
+                with sc_c3:
+                    sub_same_y = st.checkbox(
+                        "Samakan Skala Y",
+                        key="t1_sub_same_y",
+                    )
 
             if sub_domain == "Domain Waktu":
                 sub_items = []
@@ -2545,14 +2631,17 @@ with tab1:
                     b_abs_f,
                     b_abs_i,
                     sfreq,
+                    w_sec_eff,
                     welch_window,
                     nseg_t1,
                     nov_t1,
                     show_fir,
                     show_iir,
-                    height=620,
+                    scale_mode=sub_freq_scale,
+                    same_y=sub_same_y,
+                    height=660,
                 )
-                st.plotly_chart(fig_sub_f, width="stretch", config=PLOTLY_CONFIG)
+                st.plotly_chart(fig_sub_f, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
         # BARIS 4 — RINGKASAN DAYA PITA (TABEL ↔ GRAFIK BAR)
         r1_row4_l, r1_row4_r = st.columns(2, gap="small")

@@ -1,5 +1,6 @@
 """Workstation Interaktif Analisis & Perbandingan Filter Digital FIR vs IIR (EEG)."""
 
+import io
 import json
 import time
 import warnings
@@ -525,6 +526,9 @@ render_html(
     .st-key-card_t5_b {
         min-height: 594px !important;
     }
+    .st-key-card_t6_main {
+        min-height: 620px !important;
+    }
     .panel-head {
         min-height: 36px;
         display: flex;
@@ -785,6 +789,16 @@ def load_dashboard_assets() -> tuple[dict, dict]:
 
 
 @st.cache_data
+def load_topomap_64ch() -> dict | None:
+    """Muat dashboard_topomap_64ch.npz (64 kanal); kembalikan None jika belum ada."""
+    topo_path = DATA_DIR / "dashboard_topomap_64ch.npz"
+    if not topo_path.exists():
+        return None
+    with np.load(topo_path, allow_pickle=False) as npz:
+        return {k: npz[k] for k in npz.files}
+
+
+@st.cache_data
 def design_filters(
     low_cut: float,
     high_cut: float,
@@ -856,15 +870,24 @@ def design_filters(
     db_iir_chk = 20.0 * np.log10(np.abs(r_iir_chk) + 1e-12)
 
     verif_rows = []
-    for (f_pt, lbl_f, role), db_f, db_i in zip(check_specs, db_fir_chk, db_iir_chk):
+    verif_rows_2way = []
+    db_fir_2_chk = 20.0 * np.log10(np.abs(r_fir_chk) ** 2 + 1e-12)
+    db_iir_2_chk = 20.0 * np.log10(np.abs(r_iir_chk) ** 2 + 1e-12)
+    for (f_pt, lbl_f, role), db_f, db_i, db_f2, db_i2 in zip(
+        check_specs, db_fir_chk, db_iir_chk, db_fir_2_chk, db_iir_2_chk
+    ):
         if f_pt == 0.0:
             ok = db_f < -10.0 and db_i < -20.0
+            ok2 = db_f2 < -20.0 and db_i2 < -40.0
         elif role == "Stopband":
             ok = db_f < -20.0 and db_i < -10.0
+            ok2 = db_f2 < -40.0 and db_i2 < -20.0
         elif role == "Transisi":
             ok = True
+            ok2 = True
         else:
             ok = abs(db_f) < 3.0 and abs(db_i) < 3.0
+            ok2 = abs(db_f2) < 3.0 and abs(db_i2) < 3.0
         verif_rows.append(
             {
                 "Frekuensi": lbl_f,
@@ -872,6 +895,15 @@ def design_filters(
                 "IIR SOS (dB)": float(db_i),
                 "Role": role,
                 "OK": bool(ok),
+            }
+        )
+        verif_rows_2way.append(
+            {
+                "Frekuensi": lbl_f,
+                "FIR (dB)": float(db_f2),
+                "IIR SOS (dB)": float(db_i2),
+                "Role": role,
+                "OK": bool(ok2),
             }
         )
 
@@ -906,6 +938,7 @@ def design_filters(
         "gd_fir_2": gd_fir_2[mask_pb],
         "gd_iir_2": gd_iir_2[mask_pb],
         "verif_rows": verif_rows,
+        "verif_rows_2way": verif_rows_2way,
         "z_fir": z_fir,
         "z_iir": z_iir,
         "p_iir": p_iir,
@@ -930,6 +963,24 @@ def _band_powers_from_psd(freqs: np.ndarray, psd_1d: np.ndarray) -> tuple[dict, 
     total_p = sum(band_abs.values()) + 1e-12
     band_rel = {k: (v / total_p) * 100.0 for k, v in band_abs.items()}
     return band_abs, band_rel
+
+
+def _effective_welch_params(
+    sig_len: int, nperseg: int, noverlap: int
+) -> tuple[int, int]:
+    """Hitung (nperseg, noverlap) efektif Welch yang valid untuk panjang sinyal."""
+    s_len = int(sig_len)
+    n_seg = int(nperseg)
+    n_ov = int(noverlap)
+    nseg_eff = min(n_seg, s_len)
+    if nseg_eff >= s_len:
+        return nseg_eff, 0
+    if nseg_eff < n_seg:
+        ov_ratio = n_ov / max(1, n_seg)
+        nov_eff = min(int(round(nseg_eff * ov_ratio)), max(0, nseg_eff - 1))
+        return nseg_eff, nov_eff
+    nov_eff = min(n_ov, max(0, nseg_eff - 1))
+    return nseg_eff, nov_eff
 
 
 @st.cache_data(show_spinner=False)
@@ -993,8 +1044,9 @@ def compute_population_metrics(
                             code_list.append(int(ev_c))
                     ep_arr = np.stack(ep_list, axis=0)
                     code_arr = np.array(code_list, dtype=np.int8)
-                    nseg_eff = min(nperseg, ep_arr.shape[-1])
-                    nov_eff = min(noverlap, max(0, nseg_eff - 1))
+                    nseg_eff, nov_eff = _effective_welch_params(
+                        ep_arr.shape[-1], nperseg, noverlap
+                    )
                     freqs, psd_ep = signal.welch(
                         ep_arr,
                         fs=fs,
@@ -1023,8 +1075,9 @@ def compute_population_metrics(
                                     }
                                 )
                 else:
-                    nseg_eff = min(nperseg, filt_sub.shape[-1])
-                    nov_eff = min(noverlap, max(0, nseg_eff - 1))
+                    nseg_eff, nov_eff = _effective_welch_params(
+                        filt_sub.shape[-1], nperseg, noverlap
+                    )
                     freqs, psd_cont = signal.welch(
                         filt_sub,
                         fs=fs,
@@ -1270,10 +1323,12 @@ def compute_windowed_fft(
     """Hitung spektrum amplitudo FFT berjendela seragam (µV) via scipy.fft."""
     arr = np.asarray(sig, dtype=np.float64)
     if arr.ndim == 3:
-        win_len = min(int(window_sec * fs), arr.shape[-1])
-        segs = arr[..., :win_len]
+        n_ep, n_ch, n_samp = arr.shape
+        win_len = min(int(window_sec * fs), n_samp)
+        n_sub = max(1, n_samp // win_len)
+        segs = arr[:, :, : n_sub * win_len].reshape(n_ep, n_ch, n_sub, win_len)
         freqs = rfftfreq(win_len, d=1.0 / fs)
-        amp_uv = ((2.0 / win_len) * np.abs(rfft(segs, axis=-1))).mean(axis=(0, 1))
+        amp_uv = ((2.0 / win_len) * np.abs(rfft(segs, axis=-1))).mean(axis=(0, 1, 2))
         return freqs, amp_uv
     if arr.ndim == 1:
         arr = arr[np.newaxis, :]
@@ -1722,6 +1777,187 @@ def fmt_p_html(p_val: float) -> str:
     return f"{p_val:.2e}" if p_val < 0.001 else f"{p_val:.4f}"
 
 
+def render_topomap_grid(
+    vals_a_4x64: np.ndarray,
+    vals_b_4x64: np.ndarray,
+    pos_2d: np.ndarray,
+    col_titles: tuple[str, str, str],
+    unit_lbl: str,
+) -> tuple[object, bytes]:
+    """Bangun grid 4 pita × 3 kolom Scalp Topomap 64 kanal & buffer PNG 300 DPI."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.gridspec as gridspec
+    import matplotlib.pyplot as plt
+    import mne
+
+    row_labels = [
+        "Delta\n(0.5–4 Hz)",
+        "Theta\n(4–8 Hz)",
+        "Alpha\n(8–13 Hz)",
+        "Beta\n(13–30 Hz)",
+    ]
+    fig = plt.figure(figsize=(11.2, 11.4), facecolor="white")
+    gs = gridspec.GridSpec(
+        4,
+        6,
+        figure=fig,
+        width_ratios=[1.0, 1.0, 0.055, 0.16, 1.0, 0.055],
+        wspace=0.06,
+        hspace=0.20,
+    )
+
+    for r_idx, r_lbl in enumerate(row_labels):
+        va = np.asarray(vals_a_4x64[r_idx], dtype=np.float64)
+        vb = np.asarray(vals_b_4x64[r_idx], dtype=np.float64)
+        vd = va - vb
+        vmax_row = max(float(va.max()), float(vb.max()), 1e-6)
+        vlim_diff = max(float(np.max(np.abs(vd))), 1e-6)
+
+        ax1 = fig.add_subplot(gs[r_idx, 0])
+        ax2 = fig.add_subplot(gs[r_idx, 1])
+        cax12 = fig.add_subplot(gs[r_idx, 2])
+        ax3 = fig.add_subplot(gs[r_idx, 4])
+        cax3 = fig.add_subplot(gs[r_idx, 5])
+
+        im1, _ = mne.viz.plot_topomap(
+            va,
+            pos=pos_2d,
+            axes=ax1,
+            cmap="turbo",
+            contours=6,
+            sensors=True,
+            vlim=(0.0, vmax_row),
+            show=False,
+        )
+        mne.viz.plot_topomap(
+            vb,
+            pos=pos_2d,
+            axes=ax2,
+            cmap="turbo",
+            contours=6,
+            sensors=True,
+            vlim=(0.0, vmax_row),
+            show=False,
+        )
+        im3, _ = mne.viz.plot_topomap(
+            vd,
+            pos=pos_2d,
+            axes=ax3,
+            cmap="RdBu_r",
+            contours=6,
+            sensors=True,
+            vlim=(-vlim_diff, vlim_diff),
+            show=False,
+        )
+
+        ax1.set_ylabel(
+            r_lbl,
+            fontsize=9.8,
+            fontweight="bold",
+            color="#182530",
+            rotation=0,
+            ha="right",
+            va="center",
+            labelpad=16,
+        )
+        if r_idx == 0:
+            ax1.set_title(
+                col_titles[0], fontsize=10.5, fontweight="bold", color="#182530", pad=10
+            )
+            ax2.set_title(
+                col_titles[1], fontsize=10.5, fontweight="bold", color="#182530", pad=10
+            )
+            ax3.set_title(
+                col_titles[2], fontsize=10.5, fontweight="bold", color="#182530", pad=10
+            )
+
+        cb12 = fig.colorbar(im1, cax=cax12)
+        cb12.ax.tick_params(labelsize=8.2, colors="#475569")
+        cb12.set_label(unit_lbl, fontsize=8.5, color="#334155")
+
+        cb3 = fig.colorbar(im3, cax=cax3)
+        cb3.ax.tick_params(labelsize=8.2, colors="#475569")
+        cb3.set_label(f"Δ {unit_lbl}", fontsize=8.5, color="#334155")
+
+    fig.subplots_adjust(left=0.10, right=0.93, top=0.95, bottom=0.02)
+    png_buf = io.BytesIO()
+    fig.savefig(png_buf, format="png", dpi=300, bbox_inches="tight", facecolor="white")
+    return fig, png_buf.getvalue()
+
+
+@st.cache_data(show_spinner=False)
+def build_topomap_64ch_artifact(
+    mode: str, subj_id: str, metric: str, ctx_tag: str
+) -> tuple[bytes, list[str]]:
+    """Bangun dan cache PNG 300 DPI + korelasi spasial 64 kanal untuk Tab 6."""
+    import matplotlib.pyplot as plt
+
+    topo_data = load_topomap_64ch()
+    if topo_data is None:
+        return b"", []
+
+    is_rel = metric == "Relatif (%)"
+    arr_5d = topo_data["power_rel"] if is_rel else topo_data["power_abs"]
+    unit_lbl = "%" if is_rel else "µV²"
+    subj_arr = list(topo_data["subjects"])
+    flt_arr = list(topo_data["filters"])
+    cond_arr = list(topo_data["conds"])
+    bands_arr = list(topo_data["bands"])
+    pos_2d = topo_data["pos_2d"]
+    s_i = subj_arr.index(subj_id) if subj_id in subj_arr else 0
+
+    if mode == "EC vs EO":
+        fi = flt_arr.index(ctx_tag)
+        vals_a = arr_5d[fi, s_i, cond_arr.index("EC"), :, :]
+        vals_b = arr_5d[fi, s_i, cond_arr.index("EO"), :, :]
+        col_titles = (
+            "Mata Tertutup (EC)",
+            "Mata Terbuka (EO)",
+            "Selisih (EC − EO)",
+        )
+    elif mode == "MI vs EO":
+        fi = flt_arr.index(ctx_tag)
+        vals_a = arr_5d[fi, s_i, cond_arr.index("MI"), :, :]
+        vals_b = arr_5d[fi, s_i, cond_arr.index("EO"), :, :]
+        col_titles = (
+            "Motor Imagery (MI)",
+            "Mata Terbuka (EO)",
+            "Selisih (MI − EO)",
+        )
+    elif mode == "EC vs MI":
+        fi = flt_arr.index(ctx_tag)
+        vals_a = arr_5d[fi, s_i, cond_arr.index("EC"), :, :]
+        vals_b = arr_5d[fi, s_i, cond_arr.index("MI"), :, :]
+        col_titles = (
+            "Mata Tertutup (EC)",
+            "Motor Imagery (MI)",
+            "Selisih (EC − MI)",
+        )
+    else:
+        ci = cond_arr.index(ctx_tag)
+        vals_a = arr_5d[flt_arr.index("FIR"), s_i, ci, :, :]
+        vals_b = arr_5d[flt_arr.index("IIR"), s_i, ci, :, :]
+        col_titles = (
+            "Filter FIR (Hamming)",
+            "Filter IIR (Butterworth)",
+            "Selisih (FIR − IIR)",
+        )
+
+    r_parts = [
+        f"{b_n} = {_safe_corr(vals_a[i], vals_b[i]):.4f}"
+        for i, b_n in enumerate(bands_arr)
+    ]
+    fig_topo, png_bytes = render_topomap_grid(
+        vals_a, vals_b, pos_2d, col_titles, unit_lbl
+    )
+    try:
+        return png_bytes, r_parts
+    finally:
+        plt.close(fig_topo)
+
+
 # =====================================================================
 # 3. INISIALISASI ASET & STATE SIDEBAR
 # =====================================================================
@@ -1773,6 +2009,10 @@ STATE_DEFAULTS = {
     "t_rileks": float(def_rules["T_rileks"]),
     "t_aktif": float(def_rules["T_aktif"]),
     "t_theta": float(def_rules["T_theta"]),
+    "t6_mode": "EC vs EO",
+    "t6_metric": "Absolut (µV²)",
+    "_persist_t6_filter": "FIR",
+    "_persist_t6_cond": "EC",
 }
 for k_s, v_s in STATE_DEFAULTS.items():
     if k_s not in st.session_state:
@@ -1786,6 +2026,8 @@ def reset_all_defaults() -> None:
     st.session_state["t1_sub_freq_method"] = "FFT"
     st.session_state["t1_sub_freq_scale"] = "Linier"
     st.session_state["t1_sub_same_y"] = False
+    st.session_state["t6_filter"] = "FIR"
+    st.session_state["t6_cond"] = "EC"
 
 
 def _sync_fft_from_sidebar() -> None:
@@ -2021,7 +2263,7 @@ active_u1_p = [
     if "Absolut" in r["Metrik"]
     and ((r["Filter"] == "FIR" and show_fir) or (r["Filter"] == "IIR" and show_iir))
 ]
-p_wilx_alpha = min(active_u1_p) if active_u1_p else 1.0
+p_wilx_alpha = max(active_u1_p) if active_u1_p else 1.0
 wilx_str = "p < 0.001" if p_wilx_alpha < 0.001 else f"p = {p_wilx_alpha:.3f}"
 delay_str = (
     "0 smp" if mode_filter == "Zero-Phase (2 Arah)" else f"{fir_order // 2} smp / NL"
@@ -2075,13 +2317,14 @@ render_html(
 # =====================================================================
 # 6. LIMA TAB ANALISIS UTAMA SESUAI PRD
 # =====================================================================
-tab1, tab2, tab3, tab4, tab5 = st.tabs(
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
     [
         "Sinyal & Spektrum",
         "Respons Filter & Bidang-Z",
         "Statistik & Lateralisasi",
         "Simulasi Rule-Based",
         "Ringkasan Dataset",
+        "Topografi 64 Kanal",
     ]
 )
 
@@ -2091,6 +2334,7 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs(
 with tab1:
     is_combo = selected_session == "Kombinasi 3 Kondisi"
     t_lo, t_hi = slice_window
+    f_plot_min = min(0.5, low_cut)
     f_plot_max = (
         45.0
         if high_cut <= 45.0
@@ -2137,8 +2381,9 @@ with tab1:
             ep_iir_t1 = _extract_mi_epochs_2d(
                 x_iir_2d, selected_subject, epoch_tmax_val, sfreq
             )
-            nseg_t1 = min(nperseg_val, ep_fir_t1.shape[-1])
-            nov_t1 = min(noverlap_val, max(0, nseg_t1 - 1))
+            nseg_t1, nov_t1 = _effective_welch_params(
+                ep_fir_t1.shape[-1], nperseg_val, noverlap_val
+            )
             fw_t1, psd_f_ep = signal.welch(
                 ep_fir_t1,
                 fs=sfreq,
@@ -2160,8 +2405,9 @@ with tab1:
             fft_src_f, fft_src_i = ep_fir_t1, ep_iir_t1
             mi_meta_suffix = f" · MI Epoch T1/T2 (0–{epoch_tmax_val:g}s)"
         else:
-            nseg_t1 = min(nperseg_val, x_fir_2d.shape[-1])
-            nov_t1 = min(noverlap_val, max(0, nseg_t1 - 1))
+            nseg_t1, nov_t1 = _effective_welch_params(
+                x_fir_2d.shape[-1], nperseg_val, noverlap_val
+            )
             fw_t1, psd_f_ch = signal.welch(
                 x_fir_2d,
                 fs=sfreq,
@@ -2401,9 +2647,9 @@ with tab1:
         with r1_row2_r:
             with st.container(key="card_t1_e"):
                 render_panel_header(
-                    f"Estimasi PSD Metode Welch (0.5–{f_plot_max:g} Hz)"
+                    f"Estimasi PSD Metode Welch ({f_plot_min:g}–{f_plot_max:g} Hz)"
                 )
-                m_w = (fw_t1 >= 0.5) & (fw_t1 <= f_plot_max)
+                m_w = (fw_t1 >= f_plot_min) & (fw_t1 <= f_plot_max)
                 psd_f_lin = psd_f_t1[m_w]
                 psd_i_lin = psd_i_t1[m_w]
                 fig_e = go.Figure()
@@ -2531,9 +2777,18 @@ with tab1:
                 sub_domain = "Domain Waktu"
             with sub_h1:
                 if sub_domain == "Domain Waktu":
-                    sub_meta = f"{selected_subject} · {c_code} · {time_ch_lbl}"
+                    sub_meta = (
+                        f"{selected_subject} · {c_code} · {time_ch_lbl} · "
+                        "Kontinu (T0+T1+T2)"
+                        if c_code == "MI"
+                        else f"{selected_subject} · {c_code} · {time_ch_lbl}"
+                    )
                 else:
-                    sub_meta = f"{selected_subject} · {c_code} · {std_ch_lbl}"
+                    sub_meta = (
+                        f"{selected_subject} · {c_code} · {std_ch_lbl} · Epoch T1/T2"
+                        if c_code == "MI"
+                        else f"{selected_subject} · {c_code} · {std_ch_lbl}"
+                    )
                 render_panel_header(
                     "Dekomposisi 5 Sub-pita EEG (Delta – Gamma)",
                     sub_meta,
@@ -2887,8 +3142,9 @@ with tab1:
                 spec_i = _extract_mi_epochs_2d(
                     xi_2d, selected_subject, epoch_tmax_val, sfreq
                 )
-                nseg_c = min(nperseg_val, spec_f.shape[-1])
-                nov_c = min(noverlap_val, max(0, nseg_c - 1))
+                nseg_c, nov_c = _effective_welch_params(
+                    spec_f.shape[-1], nperseg_val, noverlap_val
+                )
                 fw_c, pf_ep = signal.welch(
                     spec_f,
                     fs=sfreq,
@@ -2909,8 +3165,9 @@ with tab1:
                 pi_c = pi_ep.mean(axis=(0, 1))
             else:
                 spec_f, spec_i = xf_2d, xi_2d
-                nseg_c = min(nperseg_val, xf_2d.shape[-1])
-                nov_c = min(noverlap_val, max(0, nseg_c - 1))
+                nseg_c, nov_c = _effective_welch_params(
+                    xf_2d.shape[-1], nperseg_val, noverlap_val
+                )
                 fw_c, pf_ch = signal.welch(
                     xf_2d,
                     fs=sfreq,
@@ -3313,11 +3570,12 @@ with tab1:
         with r1c_row2_r:
             with st.container(key="card_t1_c_e"):
                 welch3_hdr = (
-                    f"Estimasi PSD Welch 3 Kondisi (FIR vs IIR · 0.5–{f_plot_max:g} Hz)"
+                    f"Estimasi PSD Welch 3 Kondisi "
+                    f"(FIR vs IIR · {f_plot_min:g}–{f_plot_max:g} Hz)"
                     if filter_view == "Keduanya"
                     else (
                         f"Estimasi PSD Welch 3 Kondisi "
-                        f"({act_lbl}, 0.5–{f_plot_max:g} Hz)"
+                        f"({act_lbl}, {f_plot_min:g}–{f_plot_max:g} Hz)"
                     )
                 )
                 render_panel_header(welch3_hdr)
@@ -3358,7 +3616,7 @@ with tab1:
                         )
                     for cc in ("EO", "EC", "MI"):
                         fw_c = combo_sigs[cc]["fw"]
-                        m_wc = (fw_c >= 0.5) & (fw_c <= f_plot_max)
+                        m_wc = (fw_c >= f_plot_min) & (fw_c <= f_plot_max)
                         y_lin_f = combo_sigs[cc]["psd_f"][m_wc]
                         y_lin_i = combo_sigs[cc]["psd_i"][m_wc]
                         y_p3.extend([y_lin_f, y_lin_i])
@@ -3465,7 +3723,7 @@ with tab1:
                     y_p3 = []
                     for cc in ("EO", "EC", "MI"):
                         fw_c = combo_sigs[cc]["fw"]
-                        m_wc = (fw_c >= 0.5) & (fw_c <= f_plot_max)
+                        m_wc = (fw_c >= f_plot_min) & (fw_c <= f_plot_max)
                         y_lin = combo_sigs[cc][act_psd_k][m_wc]
                         y_p3.append(y_lin)
                         fig_e3.add_trace(
@@ -3493,17 +3751,24 @@ with tab1:
                         range=[0.0, max(1.0, float(y_all3.max()) * 1.26)]
                     )
                 st.plotly_chart(fig_e3, width="stretch", config=PLOTLY_EXPORT_CONFIG)
-                nseg_mi_eff = min(nperseg_val, int(round(epoch_tmax_val * sfreq)) + 1)
+                nseg_mi_eff, nov_mi_eff = _effective_welch_params(
+                    int(round(epoch_tmax_val * sfreq)) + 1, nperseg_val, noverlap_val
+                )
                 nseg_combo_str = (
                     f"{nperseg_val} (MI:{nseg_mi_eff})"
                     if nseg_mi_eff < nperseg_val
                     else f"{nperseg_val}"
                 )
+                nov_combo_str = (
+                    f"{noverlap_val} (MI:{nov_mi_eff})"
+                    if nov_mi_eff != noverlap_val
+                    else f"{noverlap_val}"
+                )
                 render_html(
                     '<div class="welch-one-line">'
                     '<span class="meta-strip-lbl">Parameter Welch</span>'
                     f'<span class="meta-strip-val">{welch_window} · '
-                    f"nperseg={nseg_combo_str} · noverlap={noverlap_val} · "
+                    f"nperseg={nseg_combo_str} · noverlap={nov_combo_str} · "
                     f"MI Epoch 0–{epoch_tmax_val:g}s</span></div>"
                 )
 
@@ -3920,9 +4185,18 @@ with tab2:
 
     with r2_bot_l:
         with st.container(key="card_t2_c"):
-            render_panel_header("Verifikasi Magnitudo 1 Arah (dB) · DC & Titik Kritis")
+            is_two_way_v = mode_filter == "Zero-Phase (2 Arah)"
+            verif_hdr = (
+                "Verifikasi Magnitudo 2 Arah (dB · |H(f)|²) · DC & Titik Kritis"
+                if is_two_way_v
+                else "Verifikasi Magnitudo 1 Arah (dB · |H(f)|) · DC & Titik Kritis"
+            )
+            verif_src = (
+                flt_res["verif_rows_2way"] if is_two_way_v else flt_res["verif_rows"]
+            )
+            render_panel_header(verif_hdr)
             v_rows_html = []
-            for vr in flt_res["verif_rows"]:
+            for vr in verif_src:
                 b_cls = "badge-sig" if vr["OK"] else "badge-warn"
                 b_txt = vr["Role"]
                 v_rows_html.append(
@@ -4916,4 +5190,141 @@ with tab5:
                 '<th class="num">T1+T2</th><th class="num">Epoch (FIR/IIR)</th>'
                 '<th style="text-align:center;">Status</th></tr></thead>'
                 f"<tbody>{''.join(ev_rows)}</tbody></table></div>"
+            )
+
+# ---------------------------------------------------------------------
+# TAB 6 — TOPOGRAFI 64 KANAL (GRID 4 PITA × 3 KOLOM + EKSPOR 300 DPI)
+# ---------------------------------------------------------------------
+with tab6:
+    with st.container(key="card_t6_main"):
+        render_panel_header(
+            f"Peta Topografi EEG 64 Kanal (Delta – Beta) · {selected_subject}",
+            "64 Kanal · Standar 10-10 · Default 0.5–45 Hz (Zero-Phase)",
+        )
+        topo_data = load_topomap_64ch()
+        if topo_data is None:
+            st.warning(
+                "Berkas `dashboard_data/dashboard_topomap_64ch.npz` belum ditemukan. "
+                "Jalankan sel ekspor topografi 64 kanal di bagian akhir "
+                "`analisis_eeg.ipynb` untuk menghasilkan data topomap."
+            )
+        else:
+            is_default_cfg = (
+                np.isclose(low_cut, def_low)
+                and np.isclose(high_cut, def_high)
+                and fir_order == def_fir
+                and iir_order == def_iir
+                and mode_filter == "Zero-Phase (2 Arah)"
+                and nperseg_val == def_nperseg
+                and noverlap_val == def_noverlap
+                and welch_window == "hann"
+                and np.isclose(epoch_tmax_val, def_epoch_tmax)
+            )
+            if not is_default_cfg:
+                render_html(
+                    '<div class="meta-strip" style="background:#FFFBEB;'
+                    'border:1px solid #F59E0B;padding:7px 10px;margin-bottom:4px;">'
+                    '<span class="meta-strip-val" style="color:#92400E;">'
+                    f"Parameter sidebar sedang diubah dari default "
+                    f"(BP {low_cut:g}–{high_cut:g} Hz · {mode_filter} · "
+                    f"FIR {fir_order} / IIR {iir_order}). "
+                    "Peta 64 kanal di bawah tetap menampilkan data prahitung "
+                    "konfigurasi default (0.5–45 Hz · Zero-Phase · FIR 48 / IIR 4 · "
+                    "Welch hann 320/160 · MI 0–4s).</span></div>"
+                )
+
+            t6_c1, t6_c2, t6_c3 = st.columns([1.85, 1.0, 0.9], gap="small")
+            with t6_c1:
+                t6_mode = st.segmented_control(
+                    "Mode Perbandingan",
+                    options=["EC vs EO", "MI vs EO", "EC vs MI", "FIR vs IIR"],
+                    selection_mode="single",
+                    required=True,
+                    key="t6_mode",
+                    width="stretch",
+                )
+            if not t6_mode:
+                t6_mode = "EC vs EO"
+
+            with t6_c2:
+                t6_metric = st.segmented_control(
+                    "Metrik",
+                    options=["Absolut (µV²)", "Relatif (%)"],
+                    selection_mode="single",
+                    required=True,
+                    key="t6_metric",
+                    width="stretch",
+                )
+            if not t6_metric:
+                t6_metric = "Absolut (µV²)"
+
+            t6_filter = str(st.session_state.get("_persist_t6_filter", "FIR"))
+            t6_cond = str(st.session_state.get("_persist_t6_cond", "EC"))
+            is_cond_cmp = t6_mode in ("EC vs EO", "MI vs EO", "EC vs MI")
+            with t6_c3:
+                if is_cond_cmp:
+                    if "t6_filter" not in st.session_state:
+                        st.session_state["t6_filter"] = t6_filter
+                    t6_filter = st.segmented_control(
+                        "Filter",
+                        options=["FIR", "IIR"],
+                        selection_mode="single",
+                        required=True,
+                        key="t6_filter",
+                        width="stretch",
+                    )
+                    if not t6_filter:
+                        t6_filter = "FIR"
+                    st.session_state["_persist_t6_filter"] = t6_filter
+                else:
+                    if "t6_cond" not in st.session_state:
+                        st.session_state["t6_cond"] = t6_cond
+                    t6_cond = st.segmented_control(
+                        "Kondisi",
+                        options=["EC", "EO", "MI"],
+                        selection_mode="single",
+                        required=True,
+                        key="t6_cond",
+                        width="stretch",
+                    )
+                    if not t6_cond:
+                        t6_cond = "EC"
+                    st.session_state["_persist_t6_cond"] = t6_cond
+
+            mode_tag_map = {
+                "EC vs EO": "EC_vs_EO",
+                "MI vs EO": "MI_vs_EO",
+                "EC vs MI": "EC_vs_MI",
+                "FIR vs IIR": "FIR_vs_IIR",
+            }
+            mode_tag = mode_tag_map.get(t6_mode, "EC_vs_EO")
+            ctx_tag = t6_filter if is_cond_cmp else t6_cond
+            dl_fname = f"topomap_64ch_{mode_tag}_{selected_subject}_{ctx_tag}.png"
+
+            png_topo_bytes, r_parts = build_topomap_64ch_artifact(
+                t6_mode, selected_subject, t6_metric, ctx_tag
+            )
+            st.image(png_topo_bytes, width="stretch")
+
+            t6_f1, t6_f2 = st.columns([3.4, 1.0], gap="small")
+            with t6_f1:
+                render_html(
+                    '<div class="meta-strip" style="padding:7px 10px;">'
+                    '<span class="meta-strip-lbl">'
+                    "Korelasi Spasial 64 Kanal (r)</span>"
+                    f'<span class="meta-strip-val">{" · ".join(r_parts)}</span></div>'
+                )
+            with t6_f2:
+                st.download_button(
+                    "Unduh PNG (300 DPI)",
+                    data=png_topo_bytes,
+                    file_name=dl_fname,
+                    mime="image/png",
+                    key="btn_dl_topomap_64ch",
+                    width="stretch",
+                )
+            st.caption(
+                "Catatan: Peta topografi 64 kanal menggunakan data prahitung "
+                "konfigurasi default (0.5–45 Hz, FIR 48, IIR 4, Zero-Phase) sehingga "
+                "tidak terpengaruh slider desain filter di sidebar."
             )

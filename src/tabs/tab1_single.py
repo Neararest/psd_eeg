@@ -156,16 +156,13 @@ def render(
     r1_row1_l, r1_row1_r = st.columns(2, gap="small")
     with r1_row1_l:
         with st.container(key="card_t1_a"):
-            h_c1, h_c2 = st.columns([2.2, 1.0])
-            with h_c1:
-                render_panel_header(
-                    f"Sinyal EEG Domain Waktu · {selected_subject} "
-                    f"({c_code} · {time_ch_lbl}, {t_lo:g}-{t_hi:g} s)"
-                )
-            with h_c2:
-                show_notched = st.checkbox(
-                    "Notched (60 Hz)", value=False, key="chk_notched_t1"
-                )
+            render_panel_header(
+                f"Sinyal EEG Domain Waktu · {selected_subject}",
+                f"{c_code} · {time_ch_lbl} · {t_lo:g}-{t_hi:g} s",
+            )
+            show_notched = st.checkbox(
+                "Tampilkan sinyal Notched (60 Hz)", value=False, key="chk_notched_t1"
+            )
             fig_a = go.Figure()
             if show_notched:
                 fig_a.add_trace(
@@ -200,9 +197,8 @@ def render(
 
     with r1_row1_r:
         with st.container(key="card_t1_d"):
-            d_h1, d_h2, d_h3 = st.columns([1.85, 0.95, 0.75])
-            with d_h1:
-                render_panel_header(f"Spektrum Amplitudo FFT (0-{f_plot_max:g} Hz)")
+            render_panel_header(f"Spektrum Amplitudo FFT (0-{f_plot_max:g} Hz)")
+            d_h2, d_h3 = st.columns([1.45, 1.0], gap="small")
             with d_h2:
                 fft_win_lbl = st.segmented_control(
                     "FFT Win",

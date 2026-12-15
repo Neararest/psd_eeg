@@ -8,12 +8,12 @@ from plotly.subplots import make_subplots
 from src.core.config import BAND_SPECS, FIR_COLOR, IIR_COLOR
 from src.core.dsp_engine import compute_windowed_fft
 
-PLOT_SANS = "IBM Plex Sans, -apple-system, sans-serif"
+PLOT_SANS = "Plus Jakarta Sans, -apple-system, sans-serif"
 PLOT_MONO = "IBM Plex Mono, ui-monospace, monospace"
-PLOT_GRID = "#E6EDF2"
-PLOT_BORDER = "#D6E0E8"
-PLOT_INK = "#13202B"
-PLOT_MUTED = "#4C5E6E"
+PLOT_GRID = "#ECEAE4"
+PLOT_BORDER = "#E4E0D8"
+PLOT_INK = "#18181B"
+PLOT_MUTED = "#52525B"
 
 
 def apply_base_layout(

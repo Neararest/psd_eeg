@@ -10,17 +10,17 @@ STYLE_PATH = ROOT_DIR / "src" / "assets" / "style.css"
 
 TRAPEZOID = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
 
-FIR_COLOR = "#0B6E64"
-IIR_COLOR = "#B84314"
-REF_COLOR = "#4C5E6E"
-MI_COLOR = "#2563EB"
+FIR_COLOR = "#0F766E"
+IIR_COLOR = "#C2410C"
+REF_COLOR = "#52525B"
+MI_COLOR = "#1D4ED8"
 
 BAND_SPECS = [
-    ("Delta", 0.5, 4.0, "rgba(103, 183, 187, 0.22)", "#475569"),
-    ("Theta", 4.0, 8.0, "rgba(244, 143, 155, 0.20)", "#6D28D9"),
-    ("Alpha", 8.0, 13.0, "rgba(245, 224, 120, 0.24)", "#B84314"),
-    ("Beta", 13.0, 30.0, "rgba(247, 178, 118, 0.22)", "#0B6E64"),
-    ("Gamma", 30.0, 45.0, "rgba(196, 181, 253, 0.20)", "#1D4ED8"),
+    ("Delta", 0.5, 4.0, "rgba(103, 183, 187, 0.20)", "#475569"),
+    ("Theta", 4.0, 8.0, "rgba(244, 143, 155, 0.18)", "#6D28D9"),
+    ("Alpha", 8.0, 13.0, "rgba(245, 224, 120, 0.24)", "#C2410C"),
+    ("Beta", 13.0, 30.0, "rgba(247, 178, 118, 0.20)", "#0F766E"),
+    ("Gamma", 30.0, 45.0, "rgba(196, 181, 253, 0.18)", "#1D4ED8"),
 ]
 STATUS_CLASSES = ["Rileks", "Fokus", "Aktif", "Mengantuk"]
 TARGET_MAP_CODE = {"EO": "Fokus", "EC": "Rileks", "MI": "Aktif"}

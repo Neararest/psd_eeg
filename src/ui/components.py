@@ -1,4 +1,4 @@
-"""Komponen HTML/CSS, header instrumen, meta strip, dan tabel ilmiah."""
+"""Komponen HTML/CSS, header editorial EEG, meta strip, dan tabel ilmiah."""
 
 import streamlit as st
 
@@ -72,7 +72,7 @@ def render_sticky_header(
     show_iir: bool,
     agreement_pct: float,
 ) -> None:
-    """Render header instrumen EEG dengan ringkasan parameter aktif."""
+    """Render header editorial ringkas dengan 5 kartu telemetri parameter aktif."""
     active_u1_p = [
         r["p-value"]
         for r in uji1_rows
@@ -87,45 +87,48 @@ def render_sticky_header(
         else f"{fir_order // 2} smp / NL"
     )
     eeg_svg = (
-        '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" '
-        'stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" '
+        '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" '
+        'stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" '
         'stroke-linejoin="round" aria-hidden="true">'
         '<polyline points="2 12 6 12 8.5 5 11.5 19 14.5 9 17 14 19 12 22 12"/>'
         "</svg>"
     )
+    # Use role="heading" instead of <h1> so Streamlit's .stMarkdown h1 styles never hijack it
     render_html(
         f"""
         <header class="eeg-header" role="banner">
             <div class="eeg-brand">
                 <div class="eeg-icon-box">{eeg_svg}</div>
                 <div class="eeg-title-wrap">
-                    <h1 class="eeg-title-text">Analisis Sinyal EEG · FIR vs IIR</h1>
+                    <div class="eeg-title-text" role="heading" aria-level="1">
+                        Analisis Sinyal EEG · FIR vs IIR
+                    </div>
                     <div class="eeg-sub-text">
                         PhysioNet EEGMMIDB · 20 Subjek · 5 Kanal ROI &amp; Topografi 64 Kanal
                     </div>
                 </div>
             </div>
             <div class="eeg-telemetry" aria-label="Ringkasan parameter filter aktif">
-                <span class="tel-item">
+                <div class="tel-tile">
                     <span class="tel-key">FS</span>
                     <span class="tel-val">{int(sfreq)} Hz</span>
-                </span>
-                <span class="tel-item">
-                    <span class="tel-key">BANDPASS</span>
+                </div>
+                <div class="tel-tile">
+                    <span class="tel-key">Bandpass</span>
                     <span class="tel-val">{low_cut:g}-{high_cut:g} Hz</span>
-                </span>
-                <span class="tel-item">
-                    <span class="tel-key">DELAY</span>
+                </div>
+                <div class="tel-tile">
+                    <span class="tel-key">Delay</span>
                     <span class="tel-val">{delay_str}</span>
-                </span>
-                <span class="tel-item">
-                    <span class="tel-key">WILCOXON</span>
+                </div>
+                <div class="tel-tile">
+                    <span class="tel-key">Wilcoxon</span>
                     <span class="tel-val">{wilx_str}</span>
-                </span>
-                <span class="tel-item">
-                    <span class="tel-key">SEPAKAT</span>
+                </div>
+                <div class="tel-tile tel-tile-accent">
+                    <span class="tel-key">Sepakat</span>
                     <span class="tel-val">{agreement_pct:.1f}%</span>
-                </span>
+                </div>
             </div>
         </header>
         """

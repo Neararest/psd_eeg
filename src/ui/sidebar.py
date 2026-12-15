@@ -214,13 +214,13 @@ def render_sidebar_controls(subjects_list: list, max_durations: dict) -> dict:
 
 
 def render_sidebar_actions(df_eval: pd.DataFrame, state_defaults: dict) -> None:
-    """Render tombol Reset Default dan Unduh CSV di bagian bawah sidebar."""
+    """Render tombol Reset dan Unduh CSV di bagian bawah sidebar."""
     with st.sidebar:
         render_html('<div class="sidebar-sec">Aksi &amp; Ekspor</div>')
-        act_c1, act_c2 = st.columns([1.15, 1.0], gap="small")
+        act_c1, act_c2 = st.columns([1.0, 1.15], gap="small")
         with act_c1:
             st.button(
-                "Reset Default",
+                "Reset",
                 on_click=reset_all_defaults,
                 args=(state_defaults,),
                 width="stretch",

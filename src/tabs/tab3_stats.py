@@ -32,7 +32,7 @@ def render(ctx: dict) -> None:
 
     with r3_top_l:
         with st.container(key="card_t3_a"):
-            t3a_1, t3a_2 = st.columns([1.8, 1.2])
+            t3a_1, t3a_2 = st.columns([1.05, 1.45])
             with t3a_1:
                 render_panel_header("Distribusi Populasi & Grand Average")
             with t3a_2:
@@ -227,7 +227,7 @@ def render(ctx: dict) -> None:
 
     with r3_bot_l:
         with st.container(key="card_t3_c"):
-            lat_h1, lat_h2 = st.columns([2.0, 1.0])
+            lat_h1, lat_h2 = st.columns([1.2, 1.3])
             with lat_h1:
                 render_panel_header("Lateralisasi Motor Imagery")
             with lat_h2:

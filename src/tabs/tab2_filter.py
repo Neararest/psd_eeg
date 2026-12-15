@@ -236,7 +236,8 @@ def render(ctx: dict) -> None:
             bench_fn_lbl = (
                 "filtfilt vs sosfiltfilt" if is_two_way_v else "lfilter vs sosfilt"
             )
-            b_c1, b_c2 = st.columns([2.3, 0.9])
+            render_html('<div class="card-divider"></div>')
+            b_c1, b_c2 = st.columns([2.2, 1.0])
             with b_c1:
                 render_html(f'<div class="sub-tbl-title">{bench_title}</div>')
             with b_c2:

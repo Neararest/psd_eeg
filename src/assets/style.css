@@ -114,16 +114,20 @@ div[data-testid="stMainBlockContainer"],
     align-items: center !important;
 }
 
-/* Equal-height paired cards inside st.columns without hardcoded pixel min-heights */
+/* Equal-height paired cards across all Streamlit wrapper layers (incl. stLayoutWrapper) */
 @media (min-width: 769px) {
-    [data-testid="stHorizontalBlock"]:has([class*="st-key-card_"]) > [data-testid="stColumn"] {
-        display: flex !important;
-        flex-direction: column !important;
+    [data-testid="stHorizontalBlock"]:has([class*="st-key-card_"]) {
+        align-items: stretch !important;
     }
 
-    [data-testid="stHorizontalBlock"]:has([class*="st-key-card_"]) > [data-testid="stColumn"] > div,
-    [data-testid="stHorizontalBlock"]:has([class*="st-key-card_"]) > [data-testid="stColumn"] [data-testid="stVerticalBlock"]:has([class*="st-key-card_"]),
-    [data-testid="stHorizontalBlock"]:has([class*="st-key-card_"]) > [data-testid="stColumn"] [data-testid="stElementContainer"]:has([class*="st-key-card_"]),
+    [data-testid="stHorizontalBlock"]:has([class*="st-key-card_"]) > [data-testid="stColumn"],
+    [data-testid="stHorizontalBlock"]:has([class*="st-key-card_"]) > [data-testid="stColumn"] div:has([class*="st-key-card_"]) {
+        display: flex !important;
+        flex-direction: column !important;
+        flex: 1 1 auto !important;
+        height: 100% !important;
+    }
+
     [data-testid="stHorizontalBlock"]:has([class*="st-key-card_"]) > [data-testid="stColumn"] [class*="st-key-card_"] {
         flex: 1 1 auto !important;
         height: 100% !important;
@@ -481,18 +485,28 @@ div[data-testid="stTabs"] [role="tablist"],
 
 /* Elevated white cards over warm alabaster canvas */
 [class*="st-key-card_"] {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 14px !important;
     background-color: var(--surface-card) !important;
     border: 1px solid var(--border-subtle) !important;
     border-radius: var(--radius-card) !important;
-    padding: 18px 20px !important;
+    padding: 20px 22px !important;
     margin-bottom: 0 !important;
     box-shadow: var(--shadow-card) !important;
     box-sizing: border-box !important;
     height: 100%;
 }
 
-[class*="st-key-card_"] [data-testid="stVerticalBlock"] {
-    gap: 10px !important;
+[class*="st-key-card_"] > [data-testid="stVerticalBlock"] {
+    gap: 14px !important;
+}
+
+.card-divider {
+    height: 1px;
+    background-color: var(--border-subtle);
+    margin: 4px 0 2px 0;
+    width: 100%;
 }
 
 .panel-head {

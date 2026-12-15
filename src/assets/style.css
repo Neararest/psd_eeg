@@ -101,17 +101,33 @@ div[data-testid="stMainBlockContainer"],
 [data-testid="stMain"] [data-testid="stVerticalBlock"],
 [data-testid="stColumn"] [data-testid="stVerticalBlock"],
 [role="tabpanel"] [data-testid="stVerticalBlock"] {
-    gap: 14px !important;
+    gap: 16px !important;
 }
 
 [data-testid="stMain"] [data-testid="stHorizontalBlock"] {
-    gap: 14px !important;
+    gap: 16px !important;
     align-items: stretch !important;
 }
 
 [class*="st-key-card_"] [data-testid="stHorizontalBlock"] {
     gap: 10px !important;
     align-items: center !important;
+}
+
+/* Equal-height paired cards inside st.columns without hardcoded pixel min-heights */
+@media (min-width: 769px) {
+    [data-testid="stHorizontalBlock"]:has([class*="st-key-card_"]) > [data-testid="stColumn"] {
+        display: flex !important;
+        flex-direction: column !important;
+    }
+
+    [data-testid="stHorizontalBlock"]:has([class*="st-key-card_"]) > [data-testid="stColumn"] > div,
+    [data-testid="stHorizontalBlock"]:has([class*="st-key-card_"]) > [data-testid="stColumn"] [data-testid="stVerticalBlock"]:has([class*="st-key-card_"]),
+    [data-testid="stHorizontalBlock"]:has([class*="st-key-card_"]) > [data-testid="stColumn"] [data-testid="stElementContainer"]:has([class*="st-key-card_"]),
+    [data-testid="stHorizontalBlock"]:has([class*="st-key-card_"]) > [data-testid="stColumn"] [class*="st-key-card_"] {
+        flex: 1 1 auto !important;
+        height: 100% !important;
+    }
 }
 
 /* Clean light sidebar: comfortable desktop width while preserving collapse & mobile drawer */
@@ -480,20 +496,35 @@ div[data-testid="stTabs"] [role="tablist"],
 }
 
 .panel-head {
+    min-height: 38px;
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 4px 12px;
-    margin: 0 0 6px 0;
+    margin: 0 0 4px 0;
     padding-bottom: 8px;
     border-bottom: 1px solid var(--surface-muted);
+    box-sizing: border-box;
+}
+
+[class*="st-key-card_"] [data-testid="stHorizontalBlock"]:has(.panel-head) {
+    min-height: 38px;
+    padding-bottom: 8px !important;
+    border-bottom: 1px solid var(--surface-muted);
+    margin-bottom: 4px !important;
 }
 
 [class*="st-key-card_"] [data-testid="stHorizontalBlock"] .panel-head {
-    margin-bottom: 0 !important;
+    min-height: 30px;
+    margin: 0 !important;
     border-bottom: none;
     padding-bottom: 0;
+}
+
+[class*="st-key-card_"] [data-testid="stHorizontalBlock"] .sub-tbl-title,
+[class*="st-key-card_"] [data-testid="stHorizontalBlock"] .sub-tbl-title-spaced {
+    margin: 0 !important;
 }
 
 .panel-title {

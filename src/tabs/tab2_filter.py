@@ -238,7 +238,7 @@ def render(ctx: dict) -> None:
             )
             b_c1, b_c2 = st.columns([2.3, 0.9])
             with b_c1:
-                render_html(f'<div class="sub-tbl-title-spaced">{bench_title}</div>')
+                render_html(f'<div class="sub-tbl-title">{bench_title}</div>')
             with b_c2:
                 run_bench = st.button(
                     "Ukur Benchmark", key="btn_run_bench", width="stretch"

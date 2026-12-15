@@ -139,7 +139,7 @@ def render(ctx: dict) -> None:
             st.error(
                 f"Paket Python `{exc.name}` belum terpasang di lingkungan ini, "
                 "sehingga peta topografi 64 kanal tidak dapat dirender. "
-                "Pasang dependensi dengan `pip install -r requirements_dashboard.txt`."
+                "Pasang dependensi dengan `pip install -r requirements.txt`."
             )
             return
 

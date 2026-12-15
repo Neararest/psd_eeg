@@ -1,4 +1,4 @@
-"""Tab 1 — Mode Sesi Tunggal (4 baris berpasangan Domain Waktu | Frekuensi)."""
+"""Tab 1: Mode Sesi Tunggal (Domain Waktu, Spektrum, Sub-pita, dan Daya Pita)."""
 
 import numpy as np
 import plotly.graph_objects as go
@@ -28,8 +28,14 @@ from src.core.dsp_engine import (
     get_filtered_channel_signal,
 )
 from src.core.state import _sync_fft_from_pill
-from src.ui.components import render_html, render_panel_header
-from src.ui.plots import _build_subband_freq_5rows_fig, apply_base_layout
+from src.ui.components import render_meta_strip, render_panel_header, render_table
+from src.ui.plots import (
+    PLOT_BORDER,
+    PLOT_MONO,
+    PLOT_SANS,
+    _build_subband_freq_5rows_fig,
+    apply_base_layout,
+)
 
 
 def render(
@@ -40,7 +46,7 @@ def render(
     f_plot_max: float,
     is_custom_bp: bool,
 ) -> None:
-    """Render Tab 1 Mode Sesi Tunggal secara utuh."""
+    """Render Tab 1 Mode Sesi Tunggal."""
     selected_subject = ctx["selected_subject"]
     selected_session = ctx["selected_session"]
     selected_channel = ctx["selected_channel"]
@@ -89,7 +95,7 @@ def render(
     rmse_sl = float(np.sqrt(np.mean(res_sl**2)))
     corr_sl = _safe_corr(f_sl, i_sl)
 
-    # Welch PSD per kanal (dan epoch aktif T1/T2 khusus sesi MI) identik notebook
+    # Welch PSD per kanal (epoch aktif T1/T2 khusus sesi MI) sesuai notebook
     if c_code == "MI":
         ep_fir_t1 = _extract_mi_epochs_2d(
             x_fir_2d, selected_subject, epoch_tmax_val, sfreq
@@ -119,7 +125,7 @@ def render(
         psd_f_t1 = psd_f_ep.mean(axis=(0, 1))
         psd_i_t1 = psd_i_ep.mean(axis=(0, 1))
         fft_src_f, fft_src_i = ep_fir_t1, ep_iir_t1
-        mi_meta_suffix = f" · MI Epoch T1/T2 (0–{epoch_tmax_val:g}s)"
+        mi_meta_suffix = f" · MI Epoch T1/T2 (0-{epoch_tmax_val:g}s)"
     else:
         nseg_t1, nov_t1 = _effective_welch_params(
             x_fir_2d.shape[-1], nperseg_val, noverlap_val
@@ -147,15 +153,14 @@ def render(
     b_abs_f, b_rel_f = _band_powers_from_psd(fw_t1, psd_f_t1)
     b_abs_i, b_rel_i = _band_powers_from_psd(fw_t1, psd_i_t1)
 
-    # BARIS 1 — SINYAL UTAMA (Domain Waktu | Spektrum FFT)
     r1_row1_l, r1_row1_r = st.columns(2, gap="small")
     with r1_row1_l:
         with st.container(key="card_t1_a"):
-            h_c1, h_c2 = st.columns([2.3, 1.0])
+            h_c1, h_c2 = st.columns([2.2, 1.0])
             with h_c1:
                 render_panel_header(
                     f"Sinyal EEG Domain Waktu · {selected_subject} "
-                    f"({c_code} · {time_ch_lbl}, {t_lo:g}–{t_hi:g} s)"
+                    f"({c_code} · {time_ch_lbl}, {t_lo:g}-{t_hi:g} s)"
                 )
             with h_c2:
                 show_notched = st.checkbox(
@@ -190,14 +195,14 @@ def render(
                         line={"color": IIR_COLOR, "width": 1.55, "dash": "dash"},
                     )
                 )
-            apply_base_layout(fig_a, "Waktu (detik)", "Amplitudo (µV)", height=235)
+            apply_base_layout(fig_a, "Waktu (detik)", "Amplitudo (µV)", height=245)
             st.plotly_chart(fig_a, width="stretch", config=PLOTLY_CONFIG)
 
     with r1_row1_r:
         with st.container(key="card_t1_d"):
             d_h1, d_h2, d_h3 = st.columns([1.85, 0.95, 0.75])
             with d_h1:
-                render_panel_header(f"Spektrum Amplitudo FFT (0–{f_plot_max:g} Hz)")
+                render_panel_header(f"Spektrum Amplitudo FFT (0-{f_plot_max:g} Hz)")
             with d_h2:
                 fft_win_lbl = st.segmented_control(
                     "FFT Win",
@@ -236,17 +241,14 @@ def render(
             fig_d = go.Figure()
             for b_cut in (4.0, 8.0, 13.0, 30.0):
                 fig_d.add_vline(
-                    x=b_cut,
-                    line_dash="dot",
-                    line_color="#CBD5E1",
-                    line_width=1.0,
+                    x=b_cut, line_dash="dot", line_color="#CBD5E1", line_width=1.0
                 )
             if is_custom_bp:
                 for bp_x in (low_cut, high_cut):
                     fig_d.add_vline(
                         x=bp_x,
                         line_dash="dashdot",
-                        line_color="#475569",
+                        line_color=REF_COLOR,
                         line_width=1.1,
                     )
             if show_fir:
@@ -259,7 +261,7 @@ def render(
                 }
                 if not use_db:
                     fir_d_kw["fill"] = "tozeroy"
-                    fir_d_kw["fillcolor"] = "rgba(0, 117, 106, 0.08)"
+                    fir_d_kw["fillcolor"] = "rgba(11, 110, 100, 0.09)"
                 fig_d.add_trace(go.Scatter(**fir_d_kw))
             if show_iir:
                 fig_d.add_trace(
@@ -275,17 +277,16 @@ def render(
                 fig_d,
                 "Frekuensi (Hz)",
                 "Magnitudo (dB)" if use_db else "Amplitudo (µV)",
-                height=235,
+                height=245,
             )
             st.plotly_chart(fig_d, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
-    # BARIS 2 — VALIDASI FIR vs IIR (Residual / Histogram | PSD Welch)
     r1_row2_l, r1_row2_r = st.columns(2, gap="small")
     with r1_row2_l:
         with st.container(key="card_t1_b"):
             if filter_view == "Keduanya":
                 render_panel_header(
-                    "Residual (FIR − IIR)",
+                    "Residual (FIR - IIR)",
                     f"RMSE {rmse_sl:.2f} µV · r = {corr_sl:.4f}",
                 )
                 fig_b = go.Figure()
@@ -296,10 +297,10 @@ def render(
                     go.Scatter(
                         x=t_sl,
                         y=res_sl,
-                        name="FIR − IIR",
+                        name="FIR - IIR",
                         line={"color": FIR_COLOR, "width": 1.3},
                         fill="tozeroy",
-                        fillcolor="rgba(0, 117, 106, 0.08)",
+                        fillcolor="rgba(11, 110, 100, 0.09)",
                     )
                 )
                 apply_base_layout(
@@ -310,21 +311,19 @@ def render(
                     show_legend=False,
                 )
                 st.plotly_chart(fig_b, width="stretch", config=PLOTLY_CONFIG)
-                render_html(
-                    '<div class="welch-one-line">'
-                    '<span class="meta-strip-lbl">Statistik Residual</span>'
-                    f'<span class="meta-strip-val">RMSE={rmse_sl:.2f} µV · '
-                    f"r={corr_sl:.4f} · "
+                render_meta_strip(
+                    "Statistik Residual",
+                    f"RMSE={rmse_sl:.2f} µV · r={corr_sl:.4f} · "
                     f"Max|Δ|={float(np.max(np.abs(res_sl))):.2f} µV · "
-                    f"Bias={float(np.mean(res_sl)):.3f} µV</span></div>"
+                    f"Bias={float(np.mean(res_sl)):.3f} µV",
                 )
             else:
                 sig_s = f_sl if filter_view == "FIR" else i_sl
                 env_col = FIR_COLOR if filter_view == "FIR" else IIR_COLOR
                 env_fill = (
-                    "rgba(0, 117, 106, 0.12)"
+                    "rgba(11, 110, 100, 0.12)"
                     if filter_view == "FIR"
-                    else "rgba(217, 93, 34, 0.12)"
+                    else "rgba(184, 67, 20, 0.12)"
                 )
                 rms_s = float(np.sqrt(np.mean(sig_s**2)))
                 rms_env = _compute_moving_rms(sig_s, sfreq, 0.5)
@@ -350,20 +349,16 @@ def render(
                     show_legend=False,
                 )
                 st.plotly_chart(fig_rms, width="stretch", config=PLOTLY_CONFIG)
-                render_html(
-                    '<div class="welch-one-line">'
-                    f'<span class="meta-strip-lbl">'
-                    f"Statistik Sinyal ({filter_view})</span>"
-                    f'<span class="meta-strip-val">RMS={rms_s:.2f} µV · '
-                    f"P2P={float(np.ptp(sig_s)):.2f} µV · "
-                    f"Mean={float(np.mean(sig_s)):.2f} µV · "
-                    f"Std={float(np.std(sig_s)):.2f} µV</span></div>"
+                render_meta_strip(
+                    f"Statistik Sinyal ({filter_view})",
+                    f"RMS={rms_s:.2f} µV · P2P={float(np.ptp(sig_s)):.2f} µV · "
+                    f"Mean={float(np.mean(sig_s)):.2f} µV · Std={float(np.std(sig_s)):.2f} µV",
                 )
 
     with r1_row2_r:
         with st.container(key="card_t1_e"):
             render_panel_header(
-                f"Estimasi PSD Metode Welch ({f_plot_min:g}–{f_plot_max:g} Hz)"
+                f"Estimasi PSD Metode Welch ({f_plot_min:g}-{f_plot_max:g} Hz)"
             )
             m_w = (fw_t1 >= f_plot_min) & (fw_t1 <= f_plot_max)
             psd_f_lin = psd_f_t1[m_w]
@@ -380,20 +375,16 @@ def render(
                     text=b_name,
                     showarrow=False,
                     yanchor="top",
-                    bgcolor="rgba(255,255,255,0.72)",
+                    bgcolor="rgba(255,255,255,0.82)",
                     borderpad=2,
-                    font={
-                        "family": "Inter, sans-serif",
-                        "size": 10,
-                        "color": "#2B3B48",
-                    },
+                    font={"family": PLOT_SANS, "size": 10, "color": "#13202B"},
                 )
             if is_custom_bp:
                 for bp_x in (low_cut, high_cut):
                     fig_e.add_vline(
                         x=bp_x,
                         line_dash="dashdot",
-                        line_color="#475569",
+                        line_color=REF_COLOR,
                         line_width=1.1,
                     )
             y_pool = []
@@ -406,7 +397,7 @@ def render(
                         name=f"FIR (Orde {fir_order})",
                         line={"color": FIR_COLOR, "width": 1.85},
                         fill="tozeroy",
-                        fillcolor="rgba(0, 117, 106, 0.12)",
+                        fillcolor="rgba(11, 110, 100, 0.12)",
                     )
                 )
                 y_pool.append(psd_f_lin)
@@ -426,16 +417,13 @@ def render(
                 y_all = np.concatenate(y_pool)
                 fig_e.update_yaxes(range=[0.0, max(1.0, float(y_all.max()) * 1.24)])
             st.plotly_chart(fig_e, width="stretch", config=PLOTLY_EXPORT_CONFIG)
-            render_html(
-                '<div class="welch-one-line">'
-                '<span class="meta-strip-lbl">Parameter Welch</span>'
-                f'<span class="meta-strip-val">{welch_window} · '
-                f"nperseg={nseg_t1} · noverlap={nov_t1} "
+            render_meta_strip(
+                "Parameter Welch",
+                f"{welch_window} · nperseg={nseg_t1} · noverlap={nov_t1} "
                 f"({nov_t1 / max(1, nseg_t1) * 100:.0f}%) · "
-                f"Δf={sfreq / nseg_t1:.2f} Hz{mi_meta_suffix}</span></div>"
+                f"Δf={sfreq / nseg_t1:.2f} Hz{mi_meta_suffix}",
             )
 
-    # BARIS 3 — DEKOMPOSISI 5 SUB-PITA (1 KARTU LEBAR PENUH + TOGGLE DOMAIN)
     with st.container(key="card_t1_sub_full"):
         is_freq_mode = (
             st.session_state.get("t1_sub_domain_pill", "Domain Waktu")
@@ -494,8 +482,7 @@ def render(
         with sub_h1:
             if sub_domain == "Domain Waktu":
                 sub_meta = (
-                    f"{selected_subject} · {c_code} · {time_ch_lbl} · "
-                    "Kontinu (T0+T1+T2)"
+                    f"{selected_subject} · {c_code} · {time_ch_lbl} · Kontinu (T0+T1+T2)"
                     if c_code == "MI"
                     else f"{selected_subject} · {c_code} · {time_ch_lbl}"
                 )
@@ -505,10 +492,7 @@ def render(
                     if c_code == "MI"
                     else f"{selected_subject} · {c_code} · {std_ch_lbl}"
                 )
-            render_panel_header(
-                "Dekomposisi 5 Sub-pita EEG (Delta – Gamma)",
-                sub_meta,
-            )
+            render_panel_header("Dekomposisi 5 Sub-pita EEG (Delta-Gamma)", sub_meta)
 
         sub_freq_scale = str(st.session_state.get("_persist_sub_scale", "Linier"))
         sub_same_y = bool(st.session_state.get("_persist_sub_same_y", False))
@@ -521,7 +505,7 @@ def render(
                 st.session_state["t1_sub_same_y"] = bool(
                     st.session_state.get("_persist_sub_same_y", False)
                 )
-            sc_c1, sc_c2, sc_c3 = st.columns([1.8, 0.75, 0.75])
+            _, sc_c2, sc_c3 = st.columns([1.8, 0.75, 0.75])
             with sc_c2:
                 sub_freq_scale = st.segmented_control(
                     "Skala Sub-pita",
@@ -535,10 +519,7 @@ def render(
             if not sub_freq_scale:
                 sub_freq_scale = "Linier"
             with sc_c3:
-                sub_same_y = st.checkbox(
-                    "Samakan Skala Y",
-                    key="t1_sub_same_y",
-                )
+                sub_same_y = st.checkbox("Samakan Skala Y", key="t1_sub_same_y")
             st.session_state["_persist_sub_scale"] = sub_freq_scale
             st.session_state["_persist_sub_same_y"] = bool(sub_same_y)
 
@@ -556,7 +537,7 @@ def render(
                     rms_i = float(np.sqrt(np.mean(sub_i**2)))
                     sub_items.append((b_name, b_col, sub_f, sub_i))
                     sub_titles.append(
-                        f"<b>{b_name}</b> ({f_lo:g}–{f_hi:g} Hz) · "
+                        f"<b>{b_name}</b> ({f_lo:g}-{f_hi:g} Hz) · "
                         f"RMS FIR={rms_f:.2f} | IIR={rms_i:.2f} µV"
                     )
                 else:
@@ -565,8 +546,7 @@ def render(
                     rms_b = float(np.sqrt(np.mean(sub_sl**2)))
                     sub_items.append((b_name, b_col, sub_sl, None))
                     sub_titles.append(
-                        f"<b>{b_name}</b> ({f_lo:g}–{f_hi:g} Hz) · "
-                        f"RMS = {rms_b:.2f} µV"
+                        f"<b>{b_name}</b> ({f_lo:g}-{f_hi:g} Hz) · RMS = {rms_b:.2f} µV"
                     )
 
             fig_sub = make_subplots(
@@ -576,9 +556,7 @@ def render(
                 vertical_spacing=0.095,
                 subplot_titles=sub_titles,
             )
-            for r_idx, (b_name, b_col, sub_a, sub_b) in enumerate(
-                sub_items, start=1
-            ):
+            for r_idx, (b_name, b_col, sub_a, sub_b) in enumerate(sub_items, start=1):
                 if filter_view == "Keduanya":
                     fig_sub.add_trace(
                         go.Scatter(
@@ -596,11 +574,7 @@ def render(
                             x=t_sl,
                             y=sub_b,
                             name="IIR",
-                            line={
-                                "color": IIR_COLOR,
-                                "width": 1.25,
-                                "dash": "dash",
-                            },
+                            line={"color": IIR_COLOR, "width": 1.25, "dash": "dash"},
                             showlegend=(r_idx == 1),
                         ),
                         row=r_idx,
@@ -621,49 +595,28 @@ def render(
             for ann, (_, b_col, _, _) in zip(fig_sub.layout.annotations, sub_items):
                 ann.x = 0.0
                 ann.xanchor = "left"
-                ann.font = {
-                    "family": "JetBrains Mono, monospace",
-                    "size": 9.8,
-                    "color": b_col,
-                }
-            fig_sub.update_layout(
-                template="plotly_white",
-                height=380,
+                ann.font = {"family": PLOT_MONO, "size": 9.8, "color": b_col}
+            apply_base_layout(
+                fig_sub,
+                height=390,
+                show_legend=(filter_view == "Keduanya"),
+                show_frame=False,
                 margin={
                     "t": 34 if filter_view == "Keduanya" else 22,
-                    "b": 34,
+                    "b": 36,
                     "l": 46,
                     "r": 10,
                 },
-                legend={
-                    "orientation": "h",
-                    "y": 1.04,
-                    "yanchor": "bottom",
-                    "x": 0.0,
-                    "font": {"family": "Inter, sans-serif", "size": 10.5},
-                },
-                paper_bgcolor="#FFFFFF",
-                plot_bgcolor="#FFFFFF",
+                legend_y=1.04,
             )
-            fig_sub.update_xaxes(
-                showgrid=True,
-                gridcolor="#EDF2F7",
-                showline=True,
-                linecolor="#D5DFE6",
-                tickfont={"family": "JetBrains Mono, monospace", "size": 9.5},
-            )
+            fig_sub.update_xaxes(showline=True, linecolor=PLOT_BORDER)
             dur_sl = float(t_hi - t_lo)
             if dur_sl <= 5.0:
                 fig_sub.update_xaxes(dtick=0.25)
             elif dur_sl <= 12.0:
                 fig_sub.update_xaxes(dtick=0.5)
             fig_sub.update_xaxes(title_text="Waktu (detik)", row=5, col=1)
-            fig_sub.update_yaxes(
-                showgrid=True,
-                gridcolor="#EDF2F7",
-                nticks=3,
-                tickfont={"family": "JetBrains Mono, monospace", "size": 9},
-            )
+            fig_sub.update_yaxes(nticks=3)
             st.plotly_chart(fig_sub, width="stretch", config=PLOTLY_CONFIG)
         else:
             fig_sub_f = _build_subband_freq_5rows_fig(
@@ -685,7 +638,6 @@ def render(
             )
             st.plotly_chart(fig_sub_f, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
-    # BARIS 4 — RINGKASAN DAYA PITA (TABEL ↔ GRAFIK BAR)
     r1_row4_l, r1_row4_r = st.columns(2, gap="small")
     with r1_row4_l:
         with st.container(key="card_t1_f_tbl"):
@@ -695,7 +647,7 @@ def render(
             )
             rows_f = []
             for b_name, f_lo, f_hi, _, _ in BAND_SPECS:
-                lbl_p = f"{b_name} ({f_lo:g}–{f_hi:g} Hz)"
+                lbl_p = f"{b_name} ({f_lo:g}-{f_hi:g} Hz)"
                 if filter_view == "Keduanya":
                     diff_pct = (
                         (b_abs_f[b_name] - b_abs_i[b_name])
@@ -723,37 +675,30 @@ def render(
                         f'<td class="num">{b_rel_i[b_name]:.1f}%</td></tr>'
                     )
             if filter_view == "Keduanya":
-                head_f = (
-                    '<tr><th>Pita Frekuensi</th><th class="num">FIR (µV²)</th>'
-                    '<th class="num">FIR (%)</th><th class="num">IIR (µV²)</th>'
-                    '<th class="num">IIR (%)</th>'
-                    '<th class="num">Selisih (%)</th></tr>'
-                )
+                headers_f = [
+                    ("Pita Frekuensi", ""),
+                    ("FIR (µV²)", "num"),
+                    ("FIR (%)", "num"),
+                    ("IIR (µV²)", "num"),
+                    ("IIR (%)", "num"),
+                    ("Selisih (%)", "num"),
+                ]
                 tot_val_str = (
                     f"FIR={sum(b_abs_f.values()):.2f} µV² · "
-                    f"IIR={sum(b_abs_i.values()):.2f} µV² · "
-                    f"{std_ch_lbl}"
+                    f"IIR={sum(b_abs_i.values()):.2f} µV² · {std_ch_lbl}"
                 )
             else:
-                head_f = (
-                    f"<tr><th>Pita Frekuensi</th>"
-                    f'<th class="num">{filter_view} (µV²)</th>'
-                    f'<th class="num">{filter_view} (%)</th></tr>'
-                )
+                headers_f = [
+                    ("Pita Frekuensi", ""),
+                    (f"{filter_view} (µV²)", "num"),
+                    (f"{filter_view} (%)", "num"),
+                ]
                 tot_single = sum(
                     (b_abs_f if filter_view == "FIR" else b_abs_i).values()
                 )
                 tot_val_str = f"{filter_view}={tot_single:.2f} µV² · {std_ch_lbl}"
-            render_html(
-                '<div class="clean-table-wrap"><table class="clean-table">'
-                f"<thead>{head_f}</thead>"
-                f"<tbody>{''.join(rows_f)}</tbody></table></div>"
-            )
-            render_html(
-                '<div class="welch-one-line">'
-                '<span class="meta-strip-lbl">Total Daya (0.5–45 Hz)</span>'
-                f'<span class="meta-strip-val">{tot_val_str}</span></div>'
-            )
+            render_table(headers_f, rows_f)
+            render_meta_strip("Total Daya (0.5-45 Hz)", tot_val_str)
 
     with r1_row4_r:
         with st.container(key="card_t1_f_bar"):
@@ -788,10 +733,7 @@ def render(
                         marker_color=FIR_COLOR,
                         texttemplate="%{y:.1f}%" if is_rel_bar else "%{y:.1f}",
                         textposition="outside",
-                        textfont={
-                            "family": "JetBrains Mono, monospace",
-                            "size": 9.8,
-                        },
+                        textfont={"family": PLOT_MONO, "size": 9.8},
                     )
                 )
             if show_iir:
@@ -805,10 +747,7 @@ def render(
                         marker_color=IIR_COLOR,
                         texttemplate="%{y:.1f}%" if is_rel_bar else "%{y:.1f}",
                         textposition="outside",
-                        textfont={
-                            "family": "JetBrains Mono, monospace",
-                            "size": 9.8,
-                        },
+                        textfont={"family": PLOT_MONO, "size": 9.8},
                     )
                 )
             fig_f_bar.update_layout(barmode="group", bargap=0.26)
@@ -818,8 +757,8 @@ def render(
                 "Daya Relatif (%)" if is_rel_bar else "Daya Absolut (µV²)",
                 height=250,
                 show_legend=(filter_view == "Keduanya"),
+                hovermode="closest",
             )
-            fig_f_bar.update_layout(hovermode="closest")
             max_bv = max(vals_pool) if vals_pool else 10.0
             fig_f_bar.update_yaxes(
                 range=[0.0, max(10.0 if is_rel_bar else 1.0, max_bv * 1.24)]

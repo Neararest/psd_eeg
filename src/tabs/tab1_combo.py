@@ -1,4 +1,4 @@
-"""Tab 1 — Mode Kombinasi 3 Kondisi (EO · EC · MI)."""
+"""Tab 1: Mode Kombinasi 3 Kondisi (EO, EC, dan MI)."""
 
 import numpy as np
 import plotly.graph_objects as go
@@ -28,8 +28,14 @@ from src.core.dsp_engine import (
     get_filtered_channel_signal,
 )
 from src.core.state import _sync_fft_from_pill
-from src.ui.components import render_html, render_panel_header
-from src.ui.plots import apply_base_layout
+from src.ui.components import render_meta_strip, render_panel_header, render_table
+from src.ui.plots import (
+    PLOT_BORDER,
+    PLOT_INK,
+    PLOT_MONO,
+    PLOT_SANS,
+    apply_base_layout,
+)
 
 
 def render(
@@ -40,7 +46,7 @@ def render(
     f_plot_max: float,
     is_custom_bp: bool,
 ) -> None:
-    """Render Tab 1 Mode Kombinasi 3 Kondisi secara utuh."""
+    """Render Tab 1 Mode Kombinasi 3 Kondisi."""
     selected_subject = ctx["selected_subject"]
     selected_channel = ctx["selected_channel"]
     filter_view = ctx["filter_view"]
@@ -58,7 +64,6 @@ def render(
     show_fir = ctx["show_fir"]
     show_iir = ctx["show_iir"]
 
-    # Mode "Kombinasi 3 Kondisi" — 3 baris berpasangan (Waktu | Frekuensi)
     combo_sigs = {}
     for cc in ("EO", "EC", "MI"):
         ts_c, _, xf_c, xi_c, _, _ = get_filtered_channel_signal(
@@ -165,13 +170,12 @@ def render(
         band_abs_f_3[cc], band_rel_f_3[cc] = ba_f, br_f
         band_abs_i_3[cc], band_rel_i_3[cc] = ba_i, br_i
 
-    # BARIS 1 — SINYAL WAKTU 3 KONDISI ↔ SPEKTRUM FFT 3 KONDISI
     r1c_row1_l, r1c_row1_r = st.columns(2, gap="small")
     with r1c_row1_l:
         with st.container(key="card_t1_c_a"):
             render_panel_header(
-                f"Sinyal EEG 3 Kondisi (EO · EC · MI) — {selected_subject}",
-                f"{time_combo_lbl} · {t_lo:g}–{t_hi:g} dtk",
+                f"Sinyal EEG 3 Kondisi (EO · EC · MI): {selected_subject}",
+                f"{time_combo_lbl} · {t_lo:g}-{t_hi:g} dtk",
             )
             fig_3 = make_subplots(
                 rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.06
@@ -198,11 +202,7 @@ def render(
                             y=dc["iir"],
                             name="IIR" if r_i == 1 else f"IIR {cc}",
                             showlegend=(r_i == 1),
-                            line={
-                                "color": IIR_COLOR,
-                                "width": 1.35,
-                                "dash": "dash",
-                            },
+                            line={"color": IIR_COLOR, "width": 1.35, "dash": "dash"},
                         ),
                         row=r_i,
                         col=1,
@@ -216,23 +216,15 @@ def render(
                     showarrow=False,
                     xanchor="left",
                     yanchor="top",
-                    bgcolor="rgba(255,255,255,0.85)",
-                    font={"size": 10, "color": "#182530"},
+                    bgcolor="rgba(255,255,255,0.88)",
+                    font={"family": PLOT_SANS, "size": 10, "color": PLOT_INK},
                     row=r_i,
                     col=1,
                 )
-            fig_3.update_layout(
-                template="plotly_white",
+            apply_base_layout(
+                fig_3,
                 height=360,
-                margin={"t": 28, "b": 38, "l": 46, "r": 10},
-                legend={
-                    "orientation": "h",
-                    "y": 1.03,
-                    "yanchor": "bottom",
-                    "x": 0,
-                },
-                paper_bgcolor="#FFFFFF",
-                plot_bgcolor="#FFFFFF",
+                margin={"t": 30, "b": 38, "l": 46, "r": 10},
             )
             fig_3.update_xaxes(title_text="Waktu (detik)", row=3, col=1)
             fig_3.update_yaxes(title_text="µV", nticks=3)
@@ -313,7 +305,7 @@ def render(
                             fig_d3.add_vline(
                                 x=bp_x,
                                 line_dash="dashdot",
-                                line_color="#475569",
+                                line_color=REF_COLOR,
                                 line_width=1.1,
                                 row=r_v,
                                 col=1,
@@ -321,44 +313,22 @@ def render(
                 for ann in fig_d3.layout.annotations:
                     ann.x = 0.0
                     ann.xanchor = "left"
-                    ann.font = {
-                        "family": "Inter, sans-serif",
-                        "size": 10.5,
-                        "color": "#1E293B",
-                    }
-                fig_d3.update_layout(
-                    template="plotly_white",
+                    ann.font = {"family": PLOT_SANS, "size": 10.5, "color": PLOT_INK}
+                apply_base_layout(
+                    fig_d3,
                     height=360,
+                    show_frame=False,
                     margin={"t": 44, "b": 38, "l": 52, "r": 14},
-                    hovermode="x unified",
-                    legend={
-                        "orientation": "h",
-                        "y": 1.09,
-                        "yanchor": "bottom",
-                        "x": 0.0,
-                        "font": {"family": "Inter, sans-serif", "size": 10.5},
-                    },
-                    paper_bgcolor="#FFFFFF",
-                    plot_bgcolor="#FFFFFF",
+                    legend_y=1.09,
                 )
-                fig_d3.update_xaxes(
-                    showgrid=True,
-                    gridcolor="#EDF2F7",
-                    showline=True,
-                    linecolor="#D5DFE6",
-                    tickfont={"family": "JetBrains Mono, monospace", "size": 9.5},
-                )
+                fig_d3.update_xaxes(showline=True, linecolor=PLOT_BORDER)
                 fig_d3.update_xaxes(title_text="Frekuensi (Hz)", row=2, col=1)
                 fig_d3.update_yaxes(
                     range=[0.0, max(1.0, max_amp_both * 1.12)],
                     title_text="Amplitudo (µV)",
-                    title_font={"size": 10.0},
-                    showgrid=True,
-                    gridcolor="#EDF2F7",
                     showline=True,
-                    linecolor="#D5DFE6",
+                    linecolor=PLOT_BORDER,
                     nticks=4,
-                    tickfont={"family": "JetBrains Mono, monospace", "size": 9.5},
                 )
             else:
                 fig_d3 = go.Figure()
@@ -380,7 +350,7 @@ def render(
                         fig_d3.add_vline(
                             x=bp_x,
                             line_dash="dashdot",
-                            line_color="#475569",
+                            line_color=REF_COLOR,
                             line_width=1.1,
                         )
                 apply_base_layout(
@@ -388,17 +358,15 @@ def render(
                 )
             st.plotly_chart(fig_d3, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
-    # BARIS 2 — RESIDUAL / AMPLOP RMS WAKTU 3 KONDISI ↔ PSD WELCH 3 KONDISI
     r1c_row2_l, r1c_row2_r = st.columns(2, gap="small")
     with r1c_row2_l:
         with st.container(key="card_t1_c_b"):
             if filter_view == "Keduanya":
                 render_panel_header(
-                    "Kurva Residual FIR − IIR 3 Kondisi (Domain Waktu)",
+                    "Kurva Residual FIR - IIR 3 Kondisi (Domain Waktu)",
                     time_combo_lbl,
                 )
-                res_3_items = []
-                res_3_titles = []
+                res_3_items, res_3_titles = [], []
                 rmse_3_list, r_3_list = [], []
                 for cc in ("EO", "EC", "MI"):
                     dc = combo_sigs[cc]
@@ -439,47 +407,30 @@ def render(
                         row=r_i,
                         col=1,
                     )
-                for ann, (cc, _, _) in zip(
-                    fig_res3.layout.annotations, res_3_items
-                ):
+                for ann, (cc, _, _) in zip(fig_res3.layout.annotations, res_3_items):
                     ann.x = 0.0
                     ann.xanchor = "left"
                     ann.font = {
-                        "family": "JetBrains Mono, monospace",
+                        "family": PLOT_MONO,
                         "size": 9.8,
                         "color": COND_PALETTE[cc],
                     }
-                fig_res3.update_layout(
-                    template="plotly_white",
+                apply_base_layout(
+                    fig_res3,
                     height=380,
+                    show_legend=False,
+                    show_frame=False,
                     margin={"t": 26, "b": 38, "l": 48, "r": 12},
-                    paper_bgcolor="#FFFFFF",
-                    plot_bgcolor="#FFFFFF",
                 )
-                fig_res3.update_xaxes(
-                    showgrid=True,
-                    gridcolor="#EDF2F7",
-                    showline=True,
-                    linecolor="#D5DFE6",
-                    tickfont={"family": "JetBrains Mono, monospace", "size": 9.5},
-                )
+                fig_res3.update_xaxes(showline=True, linecolor=PLOT_BORDER)
                 fig_res3.update_xaxes(title_text="Waktu (detik)", row=3, col=1)
-                fig_res3.update_yaxes(
-                    showgrid=True,
-                    gridcolor="#EDF2F7",
-                    nticks=3,
-                    tickfont={"family": "JetBrains Mono, monospace", "size": 9},
-                )
+                fig_res3.update_yaxes(nticks=3)
                 st.plotly_chart(fig_res3, width="stretch", config=PLOTLY_CONFIG)
-                mean_rmse = float(np.mean(rmse_3_list))
-                mean_r = float(np.mean(r_3_list))
-                render_html(
-                    '<div class="welch-one-line">'
-                    '<span class="meta-strip-lbl">'
-                    "Rata-rata Residual 3 Kondisi</span>"
-                    f'<span class="meta-strip-val">'
-                    f"Mean RMSE = {mean_rmse:.2f} µV · Mean r = {mean_r:.4f} · "
-                    f"Slice {t_lo:g}–{t_hi:g} dtk</span></div>"
+                render_meta_strip(
+                    "Rata-rata Residual 3 Kondisi",
+                    f"Mean RMSE = {float(np.mean(rmse_3_list)):.2f} µV · "
+                    f"Mean r = {float(np.mean(r_3_list)):.4f} · "
+                    f"Slice {t_lo:g}-{t_hi:g} dtk",
                 )
             else:
                 act_sig_k = "iir" if filter_view == "IIR" else "fir"
@@ -504,25 +455,18 @@ def render(
                     )
                 apply_base_layout(fig_rms3, "Waktu (detik)", "RMS (µV)", height=380)
                 st.plotly_chart(fig_rms3, width="stretch", config=PLOTLY_CONFIG)
-                render_html(
-                    '<div class="welch-one-line">'
-                    f'<span class="meta-strip-lbl">'
-                    f"RMS 3 Kondisi ({act_lbl})</span>"
-                    f'<span class="meta-strip-val">'
+                render_meta_strip(
+                    f"RMS 3 Kondisi ({act_lbl})",
                     f"EO={rms_3_vals['EO']:.2f} · EC={rms_3_vals['EC']:.2f} · "
-                    f"MI={rms_3_vals['MI']:.2f} µV</span></div>"
+                    f"MI={rms_3_vals['MI']:.2f} µV",
                 )
 
     with r1c_row2_r:
         with st.container(key="card_t1_c_e"):
             welch3_hdr = (
-                f"Estimasi PSD Welch 3 Kondisi "
-                f"(FIR vs IIR · {f_plot_min:g}–{f_plot_max:g} Hz)"
+                f"Estimasi PSD Welch 3 Kondisi (FIR vs IIR · {f_plot_min:g}-{f_plot_max:g} Hz)"
                 if filter_view == "Keduanya"
-                else (
-                    f"Estimasi PSD Welch 3 Kondisi "
-                    f"({act_lbl}, {f_plot_min:g}–{f_plot_max:g} Hz)"
-                )
+                else f"Estimasi PSD Welch 3 Kondisi ({act_lbl}, {f_plot_min:g}-{f_plot_max:g} Hz)"
             )
             render_panel_header(welch3_hdr)
             if filter_view == "Keduanya":
@@ -556,9 +500,9 @@ def render(
                         text=b_name,
                         showarrow=False,
                         yanchor="top",
-                        bgcolor="rgba(255,255,255,0.72)",
+                        bgcolor="rgba(255,255,255,0.82)",
                         borderpad=2,
-                        font={"size": 9.8, "color": "#2B3B48"},
+                        font={"family": PLOT_SANS, "size": 9.8, "color": PLOT_INK},
                     )
                 for cc in ("EO", "EC", "MI"):
                     fw_c = combo_sigs[cc]["fw"]
@@ -596,7 +540,7 @@ def render(
                             fig_e3.add_vline(
                                 x=bp_x,
                                 line_dash="dashdot",
-                                line_color="#475569",
+                                line_color=REF_COLOR,
                                 line_width=1.1,
                                 row=r_v,
                                 col=1,
@@ -604,56 +548,30 @@ def render(
                 for ann in fig_e3.layout.annotations[:2]:
                     ann.x = 0.0
                     ann.xanchor = "left"
-                    ann.font = {
-                        "family": "Inter, sans-serif",
-                        "size": 10.5,
-                        "color": "#1E293B",
-                    }
+                    ann.font = {"family": PLOT_SANS, "size": 10.5, "color": PLOT_INK}
                 y_all3 = np.concatenate(y_p3)
                 y_hi_w = max(1.0, float(y_all3.max()) * 1.26)
-                fig_e3.update_layout(
-                    template="plotly_white",
+                apply_base_layout(
+                    fig_e3,
                     height=380,
+                    show_frame=False,
                     margin={"t": 46, "b": 38, "l": 52, "r": 14},
-                    hovermode="x unified",
-                    legend={
-                        "orientation": "h",
-                        "y": 1.08,
-                        "yanchor": "bottom",
-                        "x": 0.0,
-                        "font": {"family": "Inter, sans-serif", "size": 10.5},
-                    },
-                    paper_bgcolor="#FFFFFF",
-                    plot_bgcolor="#FFFFFF",
+                    legend_y=1.08,
                 )
-                fig_e3.update_xaxes(
-                    showgrid=True,
-                    gridcolor="#EDF2F7",
-                    showline=True,
-                    linecolor="#D5DFE6",
-                    tickfont={"family": "JetBrains Mono, monospace", "size": 9.5},
-                )
+                fig_e3.update_xaxes(showline=True, linecolor=PLOT_BORDER)
                 fig_e3.update_xaxes(title_text="Frekuensi (Hz)", row=2, col=1)
                 fig_e3.update_yaxes(
                     range=[0.0, y_hi_w],
                     title_text="PSD (µV²/Hz)",
-                    title_font={"size": 10.0},
-                    showgrid=True,
-                    gridcolor="#EDF2F7",
                     showline=True,
-                    linecolor="#D5DFE6",
+                    linecolor=PLOT_BORDER,
                     nticks=4,
-                    tickfont={"family": "JetBrains Mono, monospace", "size": 9.5},
                 )
             else:
                 fig_e3 = go.Figure()
                 for b_name, f_lo, f_hi, bg_rgba, _ in BAND_SPECS:
                     fig_e3.add_vrect(
-                        x0=f_lo,
-                        x1=f_hi,
-                        fillcolor=bg_rgba,
-                        layer="below",
-                        line_width=0,
+                        x0=f_lo, x1=f_hi, fillcolor=bg_rgba, layer="below", line_width=0
                     )
                     fig_e3.add_annotation(
                         x=(f_lo + f_hi) / 2.0,
@@ -662,9 +580,9 @@ def render(
                         text=b_name,
                         showarrow=False,
                         yanchor="top",
-                        bgcolor="rgba(255,255,255,0.72)",
+                        bgcolor="rgba(255,255,255,0.82)",
                         borderpad=2,
-                        font={"size": 10, "color": "#2B3B48"},
+                        font={"family": PLOT_SANS, "size": 10, "color": PLOT_INK},
                     )
                 y_p3 = []
                 for cc in ("EO", "EC", "MI"):
@@ -686,12 +604,10 @@ def render(
                         fig_e3.add_vline(
                             x=bp_x,
                             line_dash="dashdot",
-                            line_color="#475569",
+                            line_color=REF_COLOR,
                             line_width=1.1,
                         )
-                apply_base_layout(
-                    fig_e3, "Frekuensi (Hz)", "PSD (µV²/Hz)", height=380
-                )
+                apply_base_layout(fig_e3, "Frekuensi (Hz)", "PSD (µV²/Hz)", height=380)
                 y_all3 = np.concatenate(y_p3)
                 fig_e3.update_yaxes(
                     range=[0.0, max(1.0, float(y_all3.max()) * 1.26)]
@@ -710,15 +626,12 @@ def render(
                 if nov_mi_eff != noverlap_val
                 else f"{noverlap_val}"
             )
-            render_html(
-                '<div class="welch-one-line">'
-                '<span class="meta-strip-lbl">Parameter Welch</span>'
-                f'<span class="meta-strip-val">{welch_window} · '
-                f"nperseg={nseg_combo_str} · noverlap={nov_combo_str} · "
-                f"MI Epoch 0–{epoch_tmax_val:g}s</span></div>"
+            render_meta_strip(
+                "Parameter Welch",
+                f"{welch_window} · nperseg={nseg_combo_str} · "
+                f"noverlap={nov_combo_str} · MI Epoch 0-{epoch_tmax_val:g}s",
             )
 
-    # BARIS 3 — DAYA PITA ABSOLUT 3 KONDISI (TABEL ↔ GRAFIK BAR)
     band_names_c = [b[0] for b in BAND_SPECS]
     r1c_row3_l, r1c_row3_r = st.columns(2, gap="small")
 
@@ -748,34 +661,29 @@ def render(
                     std_combo_lbl,
                 )
             tbl_src_3 = band_abs_i_3 if c_tbl_flt == "IIR" else band_abs_f_3
-            c_tbl_rows = []
-            for b_name, f_lo, f_hi, _, _ in BAND_SPECS:
-                c_tbl_rows.append(
-                    f"<tr><td><b>{b_name} ({f_lo:g}–{f_hi:g} Hz)</b></td>"
-                    f'<td class="num">{tbl_src_3["EO"][b_name]:.2f}</td>'
-                    f'<td class="num">{tbl_src_3["EC"][b_name]:.2f}</td>'
-                    f'<td class="num">{tbl_src_3["MI"][b_name]:.2f}</td></tr>'
-                )
-            tot_eo = sum(tbl_src_3["EO"].values())
-            tot_ec = sum(tbl_src_3["EC"].values())
-            tot_mi = sum(tbl_src_3["MI"].values())
+            c_tbl_rows = [
+                f"<tr><td><b>{b_name} ({f_lo:g}-{f_hi:g} Hz)</b></td>"
+                f'<td class="num">{tbl_src_3["EO"][b_name]:.2f}</td>'
+                f'<td class="num">{tbl_src_3["EC"][b_name]:.2f}</td>'
+                f'<td class="num">{tbl_src_3["MI"][b_name]:.2f}</td></tr>'
+                for b_name, f_lo, f_hi, _, _ in BAND_SPECS
+            ]
             c_tbl_rows.append(
-                '<tr class="row-total"><td>Total Daya (0.5–45 Hz)</td>'
-                f'<td class="num">{tot_eo:.2f}</td>'
-                f'<td class="num">{tot_ec:.2f}</td>'
-                f'<td class="num">{tot_mi:.2f}</td></tr>'
+                '<tr class="row-total"><td>Total Daya (0.5-45 Hz)</td>'
+                f'<td class="num">{sum(tbl_src_3["EO"].values()):.2f}</td>'
+                f'<td class="num">{sum(tbl_src_3["EC"].values()):.2f}</td>'
+                f'<td class="num">{sum(tbl_src_3["MI"].values()):.2f}</td></tr>'
             )
-            render_html(
-                '<div class="clean-table-wrap"><table class="clean-table">'
-                '<thead><tr><th>Pita Frekuensi</th><th class="num">EO (µV²)</th>'
-                '<th class="num">EC (µV²)</th><th class="num">MI (µV²)</th>'
-                f"</tr></thead><tbody>{''.join(c_tbl_rows)}</tbody></table></div>"
+            render_table(
+                [
+                    ("Pita Frekuensi", ""),
+                    ("EO (µV²)", "num"),
+                    ("EC (µV²)", "num"),
+                    ("MI (µV²)", "num"),
+                ],
+                c_tbl_rows,
             )
-            render_html(
-                '<div class="meta-strip" style="padding:5px 10px;margin-top:4px;">'
-                '<span class="meta-strip-lbl">Kanal Standar Sesi</span>'
-                f'<span class="meta-strip-val">{std_combo_lbl}</span></div>'
-            )
+            render_meta_strip("Kanal Standar Sesi", std_combo_lbl)
 
     with r1c_row3_r:
         with st.container(key="card_t1_c_f_bar"):
@@ -814,53 +722,26 @@ def render(
                                 marker_color=COND_PALETTE[cc],
                                 text=[f"{v:.0f}" for v in vals_cc],
                                 textposition="outside",
-                                textfont={
-                                    "family": "JetBrains Mono, monospace",
-                                    "size": 8.6,
-                                },
+                                textfont={"family": PLOT_MONO, "size": 8.8},
                             ),
                             row=1,
                             col=col_i,
                         )
-                fig_cb_both.update_layout(
-                    template="plotly_white",
-                    barmode="group",
-                    bargap=0.22,
+                fig_cb_both.update_layout(barmode="group", bargap=0.22)
+                apply_base_layout(
+                    fig_cb_both,
                     height=265,
-                    margin={"t": 44, "b": 30, "l": 46, "r": 10},
+                    show_frame=False,
                     hovermode="closest",
-                    paper_bgcolor="#FFFFFF",
-                    plot_bgcolor="#FFFFFF",
-                    legend={
-                        "orientation": "h",
-                        "y": 1.18,
-                        "yanchor": "bottom",
-                        "x": 0.0,
-                        "font": {"family": "Inter, sans-serif", "size": 10.5},
-                    },
-                    font={
-                        "family": "Inter, sans-serif",
-                        "size": 10.5,
-                        "color": "#1E293B",
-                    },
+                    margin={"t": 44, "b": 30, "l": 46, "r": 10},
+                    legend_y=1.18,
                 )
                 fig_cb_both.update_annotations(font_size=10.5)
-                fig_cb_both.update_xaxes(
-                    showline=True,
-                    linecolor="#D5DFE6",
-                    tickfont={"family": "JetBrains Mono, monospace", "size": 9.2},
-                )
+                fig_cb_both.update_xaxes(showline=True, linecolor=PLOT_BORDER)
                 fig_cb_both.update_yaxes(
-                    range=[0.0, y_max_both],
-                    showgrid=True,
-                    gridcolor="#EDF2F7",
-                    showline=True,
-                    linecolor="#D5DFE6",
-                    tickfont={"family": "JetBrains Mono, monospace", "size": 9.2},
+                    range=[0.0, y_max_both], showline=True, linecolor=PLOT_BORDER
                 )
-                fig_cb_both.update_yaxes(
-                    title_text="Daya (µV²)", title_font={"size": 10.5}, row=1, col=1
-                )
+                fig_cb_both.update_yaxes(title_text="Daya (µV²)", row=1, col=1)
                 st.plotly_chart(fig_cb_both, width="stretch", config=PLOTLY_CONFIG)
             else:
                 cb_h1, cb_h2 = st.columns([1.65, 1.35])
@@ -886,9 +767,7 @@ def render(
                     else (band_abs_i_3 if filter_view == "IIR" else band_abs_f_3)
                 )
                 max_1 = max(
-                    b_src_1[cc][b]
-                    for cc in ("EO", "EC", "MI")
-                    for b in band_names_c
+                    b_src_1[cc][b] for cc in ("EO", "EC", "MI") for b in band_names_c
                 )
                 fig_cb_1 = go.Figure()
                 for cc in ("EO", "EC", "MI"):
@@ -901,10 +780,7 @@ def render(
                             marker_color=COND_PALETTE[cc],
                             texttemplate="%{y:.1f}%" if is_rel_c else "%{y:.1f}",
                             textposition="outside",
-                            textfont={
-                                "family": "JetBrains Mono, monospace",
-                                "size": 9.2,
-                            },
+                            textfont={"family": PLOT_MONO, "size": 9.2},
                         )
                     )
                 fig_cb_1.update_layout(barmode="group", bargap=0.22)
@@ -913,8 +789,8 @@ def render(
                     "",
                     "Daya Relatif (%)" if is_rel_c else "Daya Absolut (µV²)",
                     height=265,
+                    hovermode="closest",
                 )
-                fig_cb_1.update_layout(hovermode="closest")
                 fig_cb_1.update_yaxes(
                     range=[0.0, max(10.0 if is_rel_c else 1.0, max_1 * 1.24)]
                 )

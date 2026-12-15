@@ -1,4 +1,4 @@
-"""Workstation Interaktif Analisis & Perbandingan Filter Digital FIR vs IIR (EEG)."""
+"""Workstation interaktif analisis dan perbandingan filter digital FIR vs IIR (EEG)."""
 
 import streamlit as st
 
@@ -26,11 +26,9 @@ from src.tabs import (  # noqa: E402
 from src.ui.components import load_css, render_sticky_header  # noqa: E402
 from src.ui.sidebar import render_sidebar_actions, render_sidebar_controls  # noqa: E402
 
-# 1. Injeksi CSS global & validasi aset wajib
 load_css()
 validate_required_assets()
 
-# 2. Muat aset data & inisialisasi konstanta default notebook
 raw_store, cfg = load_dashboard_assets()
 
 sfreq = float(cfg["SFREQ"])
@@ -47,11 +45,9 @@ def_rules = cfg["RULES_CONFIG"]
 subjects_list = list(cfg["SUBJECTS"])
 max_durations = cfg["MAX_DURATIONS"]
 
-# 3. Inisialisasi state sesi default
 STATE_DEFAULTS = build_state_defaults(cfg)
 init_session_state(STATE_DEFAULTS)
 
-# 4. Render kontrol sidebar kiri
 sidebar_vals = render_sidebar_controls(subjects_list, max_durations)
 selected_subject = sidebar_vals["selected_subject"]
 selected_session = sidebar_vals["selected_session"]
@@ -72,24 +68,24 @@ t_rileks = sidebar_vals["t_rileks"]
 t_aktif = sidebar_vals["t_aktif"]
 t_theta = sidebar_vals["t_theta"]
 
-# 5. Eksekusi mesin komputasi live
-flt_res = design_filters(low_cut, high_cut, fir_order, iir_order, sfreq)
-df_pop, uji1_rows, uji2_rows, df_lat = compute_population_metrics(
-    low_cut,
-    high_cut,
-    fir_order,
-    iir_order,
-    mode_filter,
-    nperseg_val,
-    noverlap_val,
-    welch_window,
-    epoch_tmax_val,
-)
-rb_res = evaluate_rule_based(df_pop, t_rileks, t_aktif, t_theta)
+with st.spinner("Menghitung desain filter dan metrik populasi EEG..."):
+    flt_res = design_filters(low_cut, high_cut, fir_order, iir_order, sfreq)
+    df_pop, uji1_rows, uji2_rows, df_lat = compute_population_metrics(
+        low_cut,
+        high_cut,
+        fir_order,
+        iir_order,
+        mode_filter,
+        nperseg_val,
+        noverlap_val,
+        welch_window,
+        epoch_tmax_val,
+    )
+    rb_res = evaluate_rule_based(df_pop, t_rileks, t_aktif, t_theta)
+
 df_eval = rb_res["df_eval"]
 agreement_pct = rb_res["agreement_pct"]
 
-# 6. Tombol aksi sidebar bawah & Sticky Top Header
 render_sidebar_actions(df_eval, STATE_DEFAULTS)
 
 show_fir = filter_view in ("Keduanya", "FIR")
@@ -106,7 +102,6 @@ render_sticky_header(
     agreement_pct,
 )
 
-# 7. Konteks bersama untuk 6 tab analisis
 ctx = {
     "raw_store": raw_store,
     "cfg": cfg,
@@ -153,7 +148,6 @@ ctx = {
     "show_iir": show_iir,
 }
 
-# 8. Enam tab analisis utama
 tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
     [
         "Sinyal & Spektrum",

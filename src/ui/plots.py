@@ -8,57 +8,68 @@ from plotly.subplots import make_subplots
 from src.core.config import BAND_SPECS, FIR_COLOR, IIR_COLOR
 from src.core.dsp_engine import compute_windowed_fft
 
+PLOT_SANS = "IBM Plex Sans, -apple-system, sans-serif"
+PLOT_MONO = "IBM Plex Mono, ui-monospace, monospace"
+PLOT_GRID = "#E6EDF2"
+PLOT_BORDER = "#D6E0E8"
+PLOT_INK = "#13202B"
+PLOT_MUTED = "#4C5E6E"
+
 
 def apply_base_layout(
     fig: go.Figure,
-    x_title: str,
-    y_title: str,
-    height: int = 235,
+    x_title: str = "",
+    y_title: str = "",
+    height: int = 240,
     show_legend: bool = True,
     show_frame: bool = True,
+    hovermode: str = "x unified",
+    margin: dict | None = None,
+    legend_y: float = 1.03,
 ) -> go.Figure:
-    """Standarisasi Plotly terang: legenda horizontal kiri-atas, bingkai halus."""
-    fig.update_layout(
-        template="plotly_white",
-        xaxis_title=x_title,
-        yaxis_title=y_title,
-        height=height,
-        margin={
-            "t": 30 if show_legend else 10,
-            "b": 36 if x_title else 24,
-            "l": 48 if y_title else 34,
-            "r": 12,
-        },
-        showlegend=show_legend,
-        legend={
+    """Standarisasi visual Plotly untuk grafik tunggal maupun multi-subplot."""
+    default_margin = {
+        "t": 32 if show_legend else 14,
+        "b": 38 if x_title else 26,
+        "l": 50 if y_title else 36,
+        "r": 14,
+    }
+    layout_kw = {
+        "template": "plotly_white",
+        "height": height,
+        "margin": margin or default_margin,
+        "showlegend": show_legend,
+        "legend": {
             "orientation": "h",
             "yanchor": "bottom",
-            "y": 1.02,
+            "y": legend_y,
             "xanchor": "left",
             "x": 0.0,
             "bgcolor": "rgba(255,255,255,0)",
-            "font": {"family": "Inter, sans-serif", "size": 10.5, "color": "#2B3B48"},
+            "font": {"family": PLOT_SANS, "size": 11, "color": PLOT_INK},
         },
-        hovermode="x unified",
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-        font={"family": "Inter, sans-serif", "size": 10.5, "color": "#334155"},
-    )
+        "hovermode": hovermode,
+        "paper_bgcolor": "#FFFFFF",
+        "plot_bgcolor": "#FFFFFF",
+        "font": {"family": PLOT_SANS, "size": 11, "color": PLOT_INK},
+    }
+    if x_title:
+        layout_kw["xaxis_title"] = x_title
+    if y_title:
+        layout_kw["yaxis_title"] = y_title
+    fig.update_layout(**layout_kw)
+
     axis_style = {
         "showgrid": True,
-        "gridcolor": "#E8EEF4",
+        "gridcolor": PLOT_GRID,
         "gridwidth": 1,
         "zeroline": False,
         "showline": show_frame,
         "mirror": show_frame,
-        "linecolor": "#D5DFE6",
+        "linecolor": PLOT_BORDER,
         "linewidth": 1,
-        "tickfont": {
-            "family": "JetBrains Mono, monospace",
-            "size": 10,
-            "color": "#475569",
-        },
-        "title_font": {"family": "Inter, sans-serif", "size": 11, "color": "#334155"},
+        "tickfont": {"family": PLOT_MONO, "size": 10, "color": PLOT_MUTED},
+        "title_font": {"family": PLOT_SANS, "size": 11, "color": PLOT_INK},
         "title_standoff": 6,
     }
     fig.update_xaxes(**axis_style)
@@ -83,7 +94,7 @@ def _build_subband_freq_5rows_fig(
     same_y: bool = False,
     height: int = 660,
 ) -> go.Figure:
-    """Bangun 5 baris memanjang (Delta–Gamma) Domain Frekuensi standar publikasi."""
+    """Bangun 5 baris memanjang (Delta-Gamma) Domain Frekuensi standar publikasi."""
     both_flt = show_fir and show_iir
     use_db = scale_mode == "dB"
     arr_f = np.asarray(fft_src_f, dtype=np.float64)
@@ -100,8 +111,8 @@ def _build_subband_freq_5rows_fig(
         else:
             y_axis_lbl = "Amplitudo FFT (µV)"
             unit = "µV"
-        fir_w, iir_w, one_w = 1.25, 1.20, 1.25
-        fir_fill = "rgba(0, 117, 106, 0.08)"
+        fir_w, iir_w, one_w = 1.30, 1.25, 1.30
+        fir_fill = "rgba(11, 110, 100, 0.09)"
         one_alpha = 0.10
     else:
         nfft_vis = max(nperseg * 4, 2048)
@@ -137,7 +148,7 @@ def _build_subband_freq_5rows_fig(
             y_axis_lbl = "PSD (µV²/Hz)"
         unit = "µV²"
         fir_w, iir_w, one_w = 1.50, 1.40, 1.50
-        fir_fill = "rgba(0, 117, 106, 0.11)"
+        fir_fill = "rgba(11, 110, 100, 0.11)"
         one_alpha = 0.13
 
     band_ticks = {
@@ -172,27 +183,27 @@ def _build_subband_freq_5rows_fig(
                 pk_f_hz = pk_f_val = pk_i_hz = pk_i_val = 0.0
             if both_flt:
                 sub_titles.append(
-                    f"<b>{b_name} ({f_lo:g}–{f_hi:g} Hz)</b>  —  "
+                    f"<b>{b_name} ({f_lo:g}-{f_hi:g} Hz)</b> · "
                     f"Peak FIR: {pk_f_hz:.2f} Hz ({pk_f_val:.1f} {unit}) | "
                     f"IIR: {pk_i_hz:.2f} Hz ({pk_i_val:.1f} {unit})"
                 )
             else:
                 pk_hz, pk_val = (pk_f_hz, pk_f_val) if show_fir else (pk_i_hz, pk_i_val)
                 sub_titles.append(
-                    f"<b>{b_name} ({f_lo:g}–{f_hi:g} Hz)</b>  —  "
+                    f"<b>{b_name} ({f_lo:g}-{f_hi:g} Hz)</b> · "
                     f"Peak FFT: {pk_hz:.2f} Hz ({pk_val:.1f} {unit})"
                 )
         else:
             if both_flt:
                 sub_titles.append(
-                    f"<b>{b_name} ({f_lo:g}–{f_hi:g} Hz)</b>  —  "
+                    f"<b>{b_name} ({f_lo:g}-{f_hi:g} Hz)</b> · "
                     f"Daya FIR: {b_abs_f[b_name]:.1f} | "
                     f"IIR: {b_abs_i[b_name]:.1f} µV²"
                 )
             else:
                 val_b = b_abs_f[b_name] if show_fir else b_abs_i[b_name]
                 sub_titles.append(
-                    f"<b>{b_name} ({f_lo:g}–{f_hi:g} Hz)</b>  —  "
+                    f"<b>{b_name} ({f_lo:g}-{f_hi:g} Hz)</b> · "
                     f"Daya Welch: {val_b:.1f} µV²"
                 )
 
@@ -285,67 +296,24 @@ def _build_subband_freq_5rows_fig(
         fig_sf.update_xaxes(
             range=[f_lo, f_hi], tick0=t0_b, dtick=dt_b, row=r_idx, col=1
         )
-        fig_sf.update_yaxes(
-            range=y_range,
-            nticks=3,
-            row=r_idx,
-            col=1,
-        )
+        fig_sf.update_yaxes(range=y_range, nticks=3, row=r_idx, col=1)
 
     for ann, (_, _, _, b_col, _, _, _) in zip(fig_sf.layout.annotations, band_slices):
         ann.x = 0.0
         ann.xanchor = "left"
         ann.yshift = 5
-        ann.font = {
-            "family": "JetBrains Mono, monospace",
-            "size": 11,
-            "color": b_col,
-        }
+        ann.font = {"family": PLOT_MONO, "size": 10.5, "color": b_col}
 
-    fig_sf.update_layout(
-        template="plotly_white",
+    apply_base_layout(
+        fig_sf,
         height=height,
-        margin={
-            "t": 44 if both_flt else 30,
-            "b": 46,
-            "l": 64,
-            "r": 18,
-        },
-        legend={
-            "orientation": "h",
-            "y": 1.032,
-            "yanchor": "bottom",
-            "x": 0.0,
-            "font": {"family": "Inter, sans-serif", "size": 10.5},
-        },
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
+        show_legend=both_flt,
+        show_frame=False,
+        margin={"t": 44 if both_flt else 30, "b": 46, "l": 64, "r": 18},
+        legend_y=1.032,
     )
-
-    fig_sf.update_xaxes(
-        showgrid=True,
-        gridcolor="#EDF2F7",
-        showline=True,
-        linecolor="#D5DFE6",
-        tickfont={"family": "JetBrains Mono, monospace", "size": 10.5},
-    )
-    fig_sf.update_xaxes(
-        title_text="Frekuensi (Hz)",
-        title_font={"family": "Inter, sans-serif", "size": 11.5, "color": "#334155"},
-        row=5,
-        col=1,
-    )
-    fig_sf.update_yaxes(
-        showgrid=True,
-        gridcolor="#EDF2F7",
-        showline=True,
-        linecolor="#D5DFE6",
-        tickfont={"family": "JetBrains Mono, monospace", "size": 10.5},
-    )
-    fig_sf.update_yaxes(
-        title_text=y_axis_lbl,
-        title_font={"family": "Inter, sans-serif", "size": 11.5, "color": "#334155"},
-        row=3,
-        col=1,
-    )
+    fig_sf.update_xaxes(showline=True, linecolor=PLOT_BORDER)
+    fig_sf.update_xaxes(title_text="Frekuensi (Hz)", row=5, col=1)
+    fig_sf.update_yaxes(showline=True, linecolor=PLOT_BORDER)
+    fig_sf.update_yaxes(title_text=y_axis_lbl, row=3, col=1)
     return fig_sf

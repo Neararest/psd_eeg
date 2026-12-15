@@ -1,4 +1,4 @@
-"""Komponen HTML/CSS, header panel, formatter p-value, dan sticky top header."""
+"""Komponen HTML/CSS, header instrumen, meta strip, dan tabel ilmiah."""
 
 import streamlit as st
 
@@ -6,19 +6,19 @@ from src.core.config import STYLE_PATH
 
 
 def render_html(raw_html: str) -> None:
-    """Render HTML/CSS bersih tanpa indentasi atau baris kosong CommonMark."""
+    """Render HTML/CSS tanpa indentasi atau baris kosong CommonMark."""
     cleaned = "\n".join(line.strip() for line in raw_html.splitlines() if line.strip())
     st.markdown(cleaned, unsafe_allow_html=True)
 
 
 def load_css() -> None:
-    """Muat berkas CSS eksternal dan injeksikan melalui render_html."""
+    """Muat berkas CSS eksternal ke halaman Streamlit."""
     css_text = STYLE_PATH.read_text(encoding="utf-8")
     render_html(f"<style>\n{css_text}\n</style>")
 
 
 def render_panel_header(title: str, metric_text: str = "") -> None:
-    """Render judul panel (dan metrik kanan opsional) di luar kanvas Plotly."""
+    """Render judul panel (dan metrik kanan opsional) di luar kanvas grafik."""
     right_html = (
         f'<span class="panel-metric">{metric_text}</span>' if metric_text else ""
     )
@@ -29,8 +29,35 @@ def render_panel_header(title: str, metric_text: str = "") -> None:
     )
 
 
+def render_meta_strip(label: str, value: str, tone: str = "neutral") -> None:
+    """Render strip metadata atau catatan status yang membungkus rapi di semua layar."""
+    cls = "meta-strip meta-strip-warn" if tone == "warn" else "meta-strip"
+    lbl_html = f'<span class="meta-strip-lbl">{label}</span>' if label else ""
+    render_html(
+        f'<div class="{cls}">{lbl_html}'
+        f'<span class="meta-strip-val">{value}</span></div>'
+    )
+
+
+def render_table(
+    headers: list[tuple[str, str]],
+    rows_html: list[str],
+    scroll_class: str = "clean-table-wrap",
+) -> None:
+    """Render tabel ilmiah responsif dengan horizontal scroll aman."""
+    th_cells = []
+    for title, align_cls in headers:
+        cls_attr = f' class="{align_cls}"' if align_cls else ""
+        th_cells.append(f"<th{cls_attr}>{title}</th>")
+    render_html(
+        f'<div class="{scroll_class}"><table class="clean-table">'
+        f"<thead><tr>{''.join(th_cells)}</tr></thead>"
+        f"<tbody>{''.join(rows_html)}</tbody></table></div>"
+    )
+
+
 def fmt_p_html(p_val: float) -> str:
-    """Format p-value ilmiah atau < 0.001 untuk sel tabel."""
+    """Format p-value ilmiah (< 0.001) atau 4 angka desimal untuk sel tabel."""
     return f"{p_val:.2e}" if p_val < 0.001 else f"{p_val:.4f}"
 
 
@@ -45,7 +72,7 @@ def render_sticky_header(
     show_iir: bool,
     agreement_pct: float,
 ) -> None:
-    """Render Sticky Top Header Bar dengan strip telemetri live."""
+    """Render header instrumen EEG dengan ringkasan parameter aktif."""
     active_u1_p = [
         r["p-value"]
         for r in uji1_rows
@@ -61,32 +88,31 @@ def render_sticky_header(
     )
     eeg_svg = (
         '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" '
-        'stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" '
-        'stroke-linejoin="round">'
+        'stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" '
+        'stroke-linejoin="round" aria-hidden="true">'
         '<polyline points="2 12 6 12 8.5 5 11.5 19 14.5 9 17 14 19 12 22 12"/>'
         "</svg>"
     )
     render_html(
         f"""
-        <div class="eeg-sticky-header">
+        <header class="eeg-header" role="banner">
             <div class="eeg-brand">
                 <div class="eeg-icon-box">{eeg_svg}</div>
                 <div class="eeg-title-wrap">
-                    <div class="eeg-title-text">Dashboard Analisis Sinyal EEG</div>
+                    <h1 class="eeg-title-text">Analisis Sinyal EEG · FIR vs IIR</h1>
                     <div class="eeg-sub-text">
-                        PhysioNet EEGMMIDB
+                        PhysioNet EEGMMIDB · 20 Subjek · 5 Kanal ROI &amp; Topografi 64 Kanal
                     </div>
                 </div>
             </div>
-            <div class="eeg-telemetry">
-                <span class="tel-dot"></span>
+            <div class="eeg-telemetry" aria-label="Ringkasan parameter filter aktif">
                 <span class="tel-item">
                     <span class="tel-key">FS</span>
                     <span class="tel-val">{int(sfreq)} Hz</span>
                 </span>
                 <span class="tel-item">
-                    <span class="tel-key">BP</span>
-                    <span class="tel-val">{low_cut:g}–{high_cut:g} Hz</span>
+                    <span class="tel-key">BANDPASS</span>
+                    <span class="tel-val">{low_cut:g}-{high_cut:g} Hz</span>
                 </span>
                 <span class="tel-item">
                     <span class="tel-key">DELAY</span>
@@ -101,6 +127,6 @@ def render_sticky_header(
                     <span class="tel-val">{agreement_pct:.1f}%</span>
                 </span>
             </div>
-        </div>
+        </header>
         """
     )

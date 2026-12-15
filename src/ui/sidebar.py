@@ -11,7 +11,11 @@ from src.ui.components import render_html
 def render_sidebar_controls(subjects_list: list, max_durations: dict) -> dict:
     """Render seluruh kontrol sidebar kiri dan kembalikan nilai aktifnya."""
     with st.sidebar:
-        render_html('<div class="sidebar-title">Kontrol Analisis EEG</div>')
+        render_html(
+            '<div class="sidebar-title">Kontrol Analisis</div>'
+            '<div class="sidebar-sub">PhysioNet EEGMMIDB · 160 Hz</div>'
+            '<div class="sidebar-sec">Sinyal &amp; Subjek</div>'
+        )
 
         def_subj_idx = subjects_list.index("S001") if "S001" in subjects_list else 0
         selected_subject = st.selectbox("Subjek", subjects_list, index=def_subj_idx)
@@ -81,7 +85,8 @@ def render_sidebar_controls(subjects_list: list, max_durations: dict) -> dict:
             key="iir_order",
         )
 
-        with st.expander("Parameter Eksperimen", expanded=False):
+        render_html('<div class="sidebar-sec">Parameter Lanjutan</div>')
+        with st.expander("Spektrum & Epoch", expanded=False):
             if int(st.session_state["nperseg"]) < 160:
                 st.session_state["nperseg"] = 160
             nperseg_val = int(
@@ -209,9 +214,10 @@ def render_sidebar_controls(subjects_list: list, max_durations: dict) -> dict:
 
 
 def render_sidebar_actions(df_eval: pd.DataFrame, state_defaults: dict) -> None:
-    """Render tombol Reset Default dan Unduh .csv di bagian bawah sidebar."""
+    """Render tombol Reset Default dan Unduh CSV di bagian bawah sidebar."""
     with st.sidebar:
-        act_c1, act_c2 = st.columns([1.22, 1.0], gap="small")
+        render_html('<div class="sidebar-sec">Aksi &amp; Ekspor</div>')
+        act_c1, act_c2 = st.columns([1.15, 1.0], gap="small")
         with act_c1:
             st.button(
                 "Reset Default",
@@ -222,7 +228,7 @@ def render_sidebar_actions(df_eval: pd.DataFrame, state_defaults: dict) -> None:
         with act_c2:
             csv_export = df_eval.to_csv(index=False).encode("utf-8")
             st.download_button(
-                "Unduh .csv",
+                "Unduh CSV",
                 data=csv_export,
                 file_name="hasil_evaluasi_eeg_fir_vs_iir.csv",
                 mime="text/csv",

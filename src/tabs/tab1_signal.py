@@ -1,4 +1,4 @@
-"""Tab 1 router — mengarahkan ke mode Sesi Tunggal atau Kombinasi 3 Kondisi."""
+"""Tab 1 router: mengarahkan ke mode Sesi Tunggal atau Kombinasi 3 Kondisi."""
 
 import numpy as np
 

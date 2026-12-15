@@ -1,4 +1,4 @@
-"""Tab 3 — Statistik Populasi 20 Subjek, Uji Wilcoxon, & Lateralisasi."""
+"""Tab 3: Statistik Populasi 20 Subjek, Uji Wilcoxon, dan Lateralisasi."""
 
 import numpy as np
 import pandas as pd
@@ -12,12 +12,12 @@ from src.core.config import (
     IIR_COLOR,
     PLOTLY_EXPORT_CONFIG,
 )
-from src.ui.components import fmt_p_html, render_html, render_panel_header
-from src.ui.plots import apply_base_layout
+from src.ui.components import fmt_p_html, render_html, render_panel_header, render_table
+from src.ui.plots import PLOT_BORDER, PLOT_INK, PLOT_MONO, apply_base_layout
 
 
 def render(ctx: dict) -> None:
-    """Render Tab 3 (Statistik & Lateralisasi) secara utuh."""
+    """Render Tab 3 (Statistik & Lateralisasi)."""
     df_pop = ctx["df_pop"]
     df_lat = ctx["df_lat"]
     uji1_rows = ctx["uji1_rows"]
@@ -74,7 +74,7 @@ def render(ctx: dict) -> None:
                         name="FIR",
                         offsetgroup="FIR",
                         marker_color=FIR_COLOR,
-                        fillcolor="rgba(0, 117, 106, 0.16)",
+                        fillcolor="rgba(11, 110, 100, 0.16)",
                     )
                 )
                 fig_pop.add_trace(
@@ -84,7 +84,7 @@ def render(ctx: dict) -> None:
                         name="IIR",
                         offsetgroup="IIR",
                         marker_color=IIR_COLOR,
-                        fillcolor="rgba(217, 93, 34, 0.16)",
+                        fillcolor="rgba(184, 67, 20, 0.16)",
                     )
                 )
                 fig_pop.add_trace(
@@ -121,7 +121,7 @@ def render(ctx: dict) -> None:
                             x=x_lbls,
                             y=[piv_p3.loc[s_id, c] for c in x_conds],
                             mode="lines",
-                            line={"color": "rgba(100, 116, 139, 0.22)", "width": 1.0},
+                            line={"color": "rgba(76, 94, 110, 0.22)", "width": 1.0},
                             showlegend=False,
                             hoverinfo="skip",
                         )
@@ -133,9 +133,9 @@ def render(ctx: dict) -> None:
                             y=piv_p3[c_code].values,
                             name=c_code,
                             marker_color=col_plot,
-                            fillcolor="rgba(0, 117, 106, 0.14)"
+                            fillcolor="rgba(11, 110, 100, 0.14)"
                             if flt_plot == "FIR"
-                            else "rgba(217, 93, 34, 0.14)",
+                            else "rgba(184, 67, 20, 0.14)",
                             showlegend=False,
                             width=0.38,
                         )
@@ -147,14 +147,17 @@ def render(ctx: dict) -> None:
                         y=means_ga,
                         mode="lines+markers",
                         name=f"Grand Average ({flt_plot})",
-                        line={"color": "#0F172A", "width": 2.2},
+                        line={"color": PLOT_INK, "width": 2.2},
                         marker={"symbol": "diamond", "size": 8, "color": col_plot},
                     )
                 )
             apply_base_layout(
-                fig_pop, "", pop_metric_lbl or "Alpha Relatif (%)", height=412
+                fig_pop,
+                "",
+                pop_metric_lbl or "Alpha Relatif (%)",
+                height=410,
+                hovermode="closest",
             )
-            fig_pop.update_layout(hovermode="closest")
             st.plotly_chart(fig_pop, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
     with r3_top_r:
@@ -162,7 +165,7 @@ def render(ctx: dict) -> None:
             render_panel_header("Uji Wilcoxon Signed-Rank")
             render_html(
                 '<div class="sub-tbl-title">'
-                "Uji 1 — Antar-Kondisi (Closed vs Open · 20 Subjek)</div>"
+                "Uji 1: Antar-Kondisi (Closed vs Open · 20 Subjek)</div>"
             )
             u1_html = []
             for r1 in uji1_rows:
@@ -183,36 +186,43 @@ def render(ctx: dict) -> None:
                     f'<td class="num">{fmt_p_html(r1["p-value"])}</td>'
                     f"<td>{b_sig}</td></tr>"
                 )
-            render_html(
-                '<div class="clean-table-wrap"><table class="clean-table">'
-                "<thead><tr><th>Filter</th><th>Metrik</th>"
-                '<th class="num">Med EC</th><th class="num">Med EO</th>'
-                '<th class="num">W</th><th class="num">p-value</th>'
-                f"<th>Status</th></tr></thead><tbody>{''.join(u1_html)}</tbody>"
-                "</table></div>"
+            render_table(
+                [
+                    ("Filter", ""),
+                    ("Metrik", ""),
+                    ("Med EC", "num"),
+                    ("Med EO", "num"),
+                    ("W", "num"),
+                    ("p-value", "num"),
+                    ("Status", ""),
+                ],
+                u1_html,
             )
 
             render_html(
                 '<div class="sub-tbl-title-spaced">'
-                "Uji 2 — Antar-Filter (FIR vs IIR per Kondisi)</div>"
+                "Uji 2: Antar-Filter (FIR vs IIR per Kondisi)</div>"
             )
-            u2_html = []
-            for r2 in uji2_rows:
-                u2_html.append(
-                    f'<tr><td class="mono-id">{r2["Kondisi"]}</td>'
-                    f"<td>{r2['Pita']}</td>"
-                    f'<td class="num">{r2["Mean FIR"]:.2f}</td>'
-                    f'<td class="num">{r2["Mean IIR"]:.2f}</td>'
-                    f'<td class="num">{r2["Stat W"]:.1f}</td>'
-                    f'<td class="num">{fmt_p_html(r2["p-value"])}</td></tr>'
-                )
-            render_html(
-                '<div class="table-scroll" style="max-height:185px;">'
-                '<table class="clean-table">'
-                '<thead><tr><th>Sesi</th><th>Pita</th><th class="num">Mean FIR</th>'
-                '<th class="num">Mean IIR</th><th class="num">W</th>'
-                '<th class="num">p-value</th></tr></thead>'
-                f"<tbody>{''.join(u2_html)}</tbody></table></div>"
+            u2_html = [
+                f'<tr><td class="mono-id">{r2["Kondisi"]}</td>'
+                f"<td>{r2['Pita']}</td>"
+                f'<td class="num">{r2["Mean FIR"]:.2f}</td>'
+                f'<td class="num">{r2["Mean IIR"]:.2f}</td>'
+                f'<td class="num">{r2["Stat W"]:.1f}</td>'
+                f'<td class="num">{fmt_p_html(r2["p-value"])}</td></tr>'
+                for r2 in uji2_rows
+            ]
+            render_table(
+                [
+                    ("Sesi", ""),
+                    ("Pita", ""),
+                    ("Mean FIR", "num"),
+                    ("Mean IIR", "num"),
+                    ("W", "num"),
+                    ("p-value", "num"),
+                ],
+                u2_html,
+                scroll_class="table-scroll table-scroll-compact",
             )
 
     with r3_bot_l:
@@ -223,8 +233,8 @@ def render(ctx: dict) -> None:
             with lat_h2:
                 lat_band = st.segmented_control(
                     "Pita Lat",
-                    options=["Mu (8–13)", "Beta (13–30)"],
-                    default="Mu (8–13)",
+                    options=["Mu (8-13)", "Beta (13-30)"],
+                    default="Mu (8-13)",
                     selection_mode="single",
                     required=True,
                     label_visibility="collapsed",
@@ -260,58 +270,34 @@ def render(ctx: dict) -> None:
                                 marker_color=ch_c,
                                 text=[f"{v:.1f}" for v in ys],
                                 textposition="outside",
-                                textfont={
-                                    "family": "JetBrains Mono, monospace",
-                                    "size": 10.0,
-                                },
+                                textfont={"family": PLOT_MONO, "size": 10.0},
                             ),
                             row=1,
                             col=col_i,
                         )
                 max_lat = float(df_l_all[lat_col].max()) if not df_l_all.empty else 1.0
-                fig_lat.update_layout(
-                    template="plotly_white",
-                    barmode="group",
-                    bargap=0.28,
+                fig_lat.update_layout(barmode="group", bargap=0.28)
+                apply_base_layout(
+                    fig_lat,
                     height=275,
-                    margin={"t": 50, "b": 40, "l": 50, "r": 12},
+                    show_frame=False,
                     hovermode="closest",
-                    paper_bgcolor="#FFFFFF",
-                    plot_bgcolor="#FFFFFF",
-                    legend={
-                        "orientation": "h",
-                        "y": 1.22,
-                        "yanchor": "bottom",
-                        "x": 0.0,
-                        "font": {"family": "Inter, sans-serif", "size": 10.5},
-                    },
-                    font={
-                        "family": "Inter, sans-serif",
-                        "size": 11,
-                        "color": "#1E293B",
-                    },
+                    margin={"t": 50, "b": 40, "l": 50, "r": 12},
+                    legend_y=1.22,
                 )
                 fig_lat.update_annotations(font_size=10.5)
                 fig_lat.update_xaxes(
                     title_text="Tugas Motor Imagery",
-                    title_font={"size": 10.5},
                     showline=True,
-                    linecolor="#D5DFE6",
-                    tickfont={"family": "JetBrains Mono, monospace", "size": 9.8},
+                    linecolor=PLOT_BORDER,
                 )
                 fig_lat.update_yaxes(
                     range=[0.0, max_lat * 1.24],
-                    showgrid=True,
-                    gridcolor="#EDF2F7",
                     showline=True,
-                    linecolor="#D5DFE6",
-                    tickfont={"family": "JetBrains Mono, monospace", "size": 9.8},
+                    linecolor=PLOT_BORDER,
                 )
                 fig_lat.update_yaxes(
-                    title_text=f"Daya {lat_col} (µV²)",
-                    title_font={"size": 11},
-                    row=1,
-                    col=1,
+                    title_text=f"Daya {lat_col} (µV²)", row=1, col=1
                 )
             else:
                 lat_flt = "IIR" if filter_view == "IIR" else "FIR"
@@ -335,10 +321,7 @@ def render(ctx: dict) -> None:
                             marker_color=ch_c,
                             text=[f"{v:.1f}" for v in ys],
                             textposition="outside",
-                            textfont={
-                                "family": "JetBrains Mono, monospace",
-                                "size": 10.5,
-                            },
+                            textfont={"family": PLOT_MONO, "size": 10.5},
                         )
                     )
                 fig_lat.update_layout(barmode="group", bargap=0.28)
@@ -347,8 +330,8 @@ def render(ctx: dict) -> None:
                     "Tugas Motor Imagery",
                     f"Daya {lat_col} (µV²)",
                     height=275,
+                    hovermode="closest",
                 )
-                fig_lat.update_layout(hovermode="closest")
                 max_lat = float(df_l[lat_col].max()) if not df_l.empty else 1.0
                 fig_lat.update_yaxes(range=[0.0, max_lat * 1.24])
             st.plotly_chart(fig_lat, width="stretch", config=PLOTLY_EXPORT_CONFIG)

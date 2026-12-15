@@ -1,4 +1,4 @@
-"""Tab 4 — Simulasi Rule-Based, Sebaran ABR, & Confusion Matrix 4×4."""
+"""Tab 4: Simulasi Rule-Based, Sebaran ABR, dan Confusion Matrix 4x4."""
 
 import numpy as np
 import plotly.graph_objects as go
@@ -14,12 +14,17 @@ from src.core.config import (
     PLOTLY_EXPORT_CONFIG,
     STATUS_CLASSES,
 )
-from src.ui.components import render_html, render_panel_header
-from src.ui.plots import apply_base_layout
+from src.ui.components import (
+    render_html,
+    render_meta_strip,
+    render_panel_header,
+    render_table,
+)
+from src.ui.plots import PLOT_INK, PLOT_MONO, apply_base_layout
 
 
 def render(ctx: dict) -> None:
-    """Render Tab 4 (Simulasi Rule-Based) secara utuh."""
+    """Render Tab 4 (Simulasi Rule-Based)."""
     df_eval = ctx["df_eval"]
     rb_res = ctx["rb_res"]
     agreement_pct = ctx["agreement_pct"]
@@ -40,19 +45,15 @@ def render(ctx: dict) -> None:
         with st.container(key="card_t4_a"):
             render_panel_header("Sebaran Rasio ABR")
             fig_abr = go.Figure()
-            # Arsiran Zona Fokus (1/T_aktif < ABR < T_rileks)
             if t_rileks > batas_aktif_abr:
                 fig_abr.add_hrect(
                     y0=batas_aktif_abr,
                     y1=t_rileks,
-                    fillcolor="rgba(0, 117, 106, 0.11)",
+                    fillcolor="rgba(11, 110, 100, 0.10)",
                     line_width=0,
                 )
             fig_abr.add_hline(
-                y=t_rileks,
-                line_color=FIR_COLOR,
-                line_dash="dash",
-                line_width=1.25,
+                y=t_rileks, line_color=FIR_COLOR, line_dash="dash", line_width=1.25
             )
             fig_abr.add_hline(
                 y=batas_aktif_abr,
@@ -60,7 +61,6 @@ def render(ctx: dict) -> None:
                 line_dash="dash",
                 line_width=1.25,
             )
-            # Anotasi ambang di sisi kiri kosong dengan latar semi-transparan
             fig_abr.add_annotation(
                 xref="paper",
                 yref="y",
@@ -70,13 +70,9 @@ def render(ctx: dict) -> None:
                 showarrow=False,
                 xanchor="left",
                 yanchor="bottom",
-                bgcolor="rgba(255,255,255,0.88)",
+                bgcolor="rgba(255,255,255,0.90)",
                 borderpad=2,
-                font={
-                    "family": "JetBrains Mono, monospace",
-                    "size": 9.5,
-                    "color": FIR_COLOR,
-                },
+                font={"family": PLOT_MONO, "size": 9.5, "color": FIR_COLOR},
             )
             fig_abr.add_annotation(
                 xref="paper",
@@ -87,13 +83,9 @@ def render(ctx: dict) -> None:
                 showarrow=False,
                 xanchor="left",
                 yanchor="top",
-                bgcolor="rgba(255,255,255,0.88)",
+                bgcolor="rgba(255,255,255,0.90)",
                 borderpad=2,
-                font={
-                    "family": "JetBrains Mono, monospace",
-                    "size": 9.5,
-                    "color": IIR_COLOR,
-                },
+                font={"family": PLOT_MONO, "size": 9.5, "color": IIR_COLOR},
             )
 
             cond_ord = ("EO", "EC", "MI")
@@ -124,7 +116,7 @@ def render(ctx: dict) -> None:
                         x1=cx + 0.11,
                         y0=med_v,
                         y1=med_v,
-                        line={"color": "#0F172A", "width": 2.4},
+                        line={"color": PLOT_INK, "width": 2.4},
                     )
                 fig_abr.add_trace(
                     go.Scatter(
@@ -137,8 +129,13 @@ def render(ctx: dict) -> None:
                         hovertemplate="%{text}: ABR=%{y:.2f}",
                     )
                 )
-            apply_base_layout(fig_abr, "Kondisi Sesi", "Alpha / Beta (Log)", height=305)
-            fig_abr.update_layout(hovermode="closest")
+            apply_base_layout(
+                fig_abr,
+                "Kondisi Sesi",
+                "Alpha / Beta (Log)",
+                height=305,
+                hovermode="closest",
+            )
             fig_abr.update_xaxes(
                 range=[-0.62, 2.45],
                 tickmode="array",
@@ -177,9 +174,7 @@ def render(ctx: dict) -> None:
                 cm_x, cm_y = "Label Filter IIR", "Label Filter FIR"
                 cm_sub = f"Kesepakatan FIR vs IIR: {agreement_pct:.1f}% (60 pasangan)"
 
-            render_html(
-                f'<div class="panel-metric" style="margin-bottom:2px;">{cm_sub}</div>'
-            )
+            render_html(f'<div class="panel-metric">{cm_sub}</div>')
             fig_cm = go.Figure(
                 data=go.Heatmap(
                     z=cm_mat.values,
@@ -187,7 +182,7 @@ def render(ctx: dict) -> None:
                     y=STATUS_CLASSES,
                     text=cm_mat.values,
                     texttemplate="%{text}",
-                    textfont={"family": "JetBrains Mono, monospace", "size": 13.5},
+                    textfont={"family": PLOT_MONO, "size": 13.5},
                     colorscale=[
                         [0.0, "#F5F8FA"],
                         [0.25, "#CBEAE5"],
@@ -200,10 +195,14 @@ def render(ctx: dict) -> None:
                 )
             )
             apply_base_layout(
-                fig_cm, cm_x, cm_y, height=282, show_legend=False, show_frame=False
-            )
-            fig_cm.update_layout(
-                hovermode="closest", margin={"t": 8, "b": 46, "l": 78, "r": 10}
+                fig_cm,
+                cm_x,
+                cm_y,
+                height=282,
+                show_legend=False,
+                show_frame=False,
+                hovermode="closest",
+                margin={"t": 8, "b": 46, "l": 78, "r": 10},
             )
             fig_cm.update_yaxes(autorange="reversed", showgrid=False, title_standoff=10)
             fig_cm.update_xaxes(showgrid=False, title_standoff=12)
@@ -230,12 +229,7 @@ def render(ctx: dict) -> None:
                 abrs = [float(sub_f4.loc[c, "Alpha_Beta"]) for c in ("EO", "EC", "MI")]
                 thrs = [float(sub_f4.loc[c, "Theta_rel"]) for c in ("EO", "EC", "MI")]
                 fig_ind.add_trace(
-                    go.Bar(
-                        x=["EO", "EC", "MI"],
-                        y=abrs,
-                        name=f_name,
-                        marker_color=f_col,
-                    ),
+                    go.Bar(x=["EO", "EC", "MI"], y=abrs, name=f_name, marker_color=f_col),
                     row=1,
                     col=1,
                 )
@@ -259,25 +253,18 @@ def render(ctx: dict) -> None:
             fig_ind.add_hline(
                 y=t_theta, line_color=IIR_COLOR, line_dash="dot", row=1, col=2
             )
-            fig_ind.update_layout(
-                template="plotly_white",
-                barmode="group",
-                height=230,
-                margin={"t": 42, "b": 28, "l": 40, "r": 10},
-                legend={
-                    "orientation": "h",
-                    "y": 1.22,
-                    "yanchor": "bottom",
-                    "x": 0,
-                    "font": {"size": 10.5},
-                },
-                paper_bgcolor="#FFFFFF",
-                plot_bgcolor="#FFFFFF",
+            fig_ind.update_layout(barmode="group")
+            apply_base_layout(
+                fig_ind,
+                height=235,
+                show_frame=False,
+                hovermode="closest",
+                margin={"t": 44, "b": 28, "l": 42, "r": 10},
+                legend_y=1.22,
             )
             fig_ind.update_annotations(font_size=10.5)
             st.plotly_chart(fig_ind, width="stretch", config=PLOTLY_CONFIG)
 
-            # Strip monospace NASA_EI, TBR, dan Zona Fokus untuk subjek aktif
             c_ref = (
                 "EC"
                 if selected_session == "Kombinasi 3 Kondisi"
@@ -292,13 +279,10 @@ def render(ctx: dict) -> None:
                 if t_rileks > batas_aktif_abr
                 else "Tidak Valid (T_rileks ≤ 1/T_aktif)"
             )
-            render_html(
-                '<div class="meta-strip" style="margin-top:4px;padding:6px 10px;">'
-                f'<span class="meta-strip-lbl">{selected_subject} ({c_ref} · '
-                f"{f_ref})</span>"
-                f'<span class="meta-strip-val">NASA_EI = {row_ref["NASA_EI"]:.3f} · '
-                f"TBR = {row_ref['TBR']:.2f} · Zona Fokus = "
-                f"{zona_fokus_str}</span></div>"
+            render_meta_strip(
+                f"{selected_subject} ({c_ref} · {f_ref})",
+                f"NASA_EI = {row_ref['NASA_EI']:.3f} · TBR = {row_ref['TBR']:.2f} · "
+                f"Zona Fokus = {zona_fokus_str}",
             )
 
     with r4_bot_r:
@@ -322,12 +306,16 @@ def render(ctx: dict) -> None:
                     f'<tr{tr_cls}><td class="mono-id">{s_id}</td>'
                     f"<td>{COND_CODE_TO_LABEL[c_code]}</td>"
                     f"<td>{lf}</td><td>{li}</td>"
-                    f'<td style="text-align:center;">{b_m}</td></tr>'
+                    f'<td class="center">{b_m}</td></tr>'
                 )
-            render_html(
-                '<div class="table-scroll" style="height:270px;">'
-                '<table class="clean-table">'
-                "<thead><tr><th>Subjek</th><th>Kondisi</th><th>Label FIR</th>"
-                '<th>Label IIR</th><th style="text-align:center;">Status</th>'
-                f"</tr></thead><tbody>{''.join(rows_t4)}</tbody></table></div>"
+            render_table(
+                [
+                    ("Subjek", ""),
+                    ("Kondisi", ""),
+                    ("Label FIR", ""),
+                    ("Label IIR", ""),
+                    ("Status", "center"),
+                ],
+                rows_t4,
+                scroll_class="table-scroll",
             )

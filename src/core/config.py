@@ -10,17 +10,17 @@ STYLE_PATH = ROOT_DIR / "src" / "assets" / "style.css"
 
 TRAPEZOID = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
 
-FIR_COLOR = "#00756A"
-IIR_COLOR = "#D95D22"
-REF_COLOR = "#64748B"
+FIR_COLOR = "#0B6E64"
+IIR_COLOR = "#B84314"
+REF_COLOR = "#4C5E6E"
 MI_COLOR = "#2563EB"
 
 BAND_SPECS = [
     ("Delta", 0.5, 4.0, "rgba(103, 183, 187, 0.22)", "#475569"),
-    ("Theta", 4.0, 8.0, "rgba(244, 143, 155, 0.20)", "#7C3AED"),
-    ("Alpha", 8.0, 13.0, "rgba(245, 224, 120, 0.24)", "#D95D22"),
-    ("Beta", 13.0, 30.0, "rgba(247, 178, 118, 0.22)", "#00756A"),
-    ("Gamma", 30.0, 45.0, "rgba(196, 181, 253, 0.20)", "#2563EB"),
+    ("Theta", 4.0, 8.0, "rgba(244, 143, 155, 0.20)", "#6D28D9"),
+    ("Alpha", 8.0, 13.0, "rgba(245, 224, 120, 0.24)", "#B84314"),
+    ("Beta", 13.0, 30.0, "rgba(247, 178, 118, 0.22)", "#0B6E64"),
+    ("Gamma", 30.0, 45.0, "rgba(196, 181, 253, 0.20)", "#1D4ED8"),
 ]
 STATUS_CLASSES = ["Rileks", "Fokus", "Aktif", "Mengantuk"]
 TARGET_MAP_CODE = {"EO": "Fokus", "EC": "Rileks", "MI": "Aktif"}

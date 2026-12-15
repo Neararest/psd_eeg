@@ -88,7 +88,7 @@ def render_topomap_grid(
             r_lbl,
             fontsize=9.8,
             fontweight="bold",
-            color="#182530",
+            color="#13202B",
             rotation=0,
             ha="right",
             va="center",
@@ -96,22 +96,22 @@ def render_topomap_grid(
         )
         if r_idx == 0:
             ax1.set_title(
-                col_titles[0], fontsize=10.5, fontweight="bold", color="#182530", pad=10
+                col_titles[0], fontsize=10.5, fontweight="bold", color="#102A43", pad=10
             )
             ax2.set_title(
-                col_titles[1], fontsize=10.5, fontweight="bold", color="#182530", pad=10
+                col_titles[1], fontsize=10.5, fontweight="bold", color="#102A43", pad=10
             )
             ax3.set_title(
-                col_titles[2], fontsize=10.5, fontweight="bold", color="#182530", pad=10
+                col_titles[2], fontsize=10.5, fontweight="bold", color="#102A43", pad=10
             )
 
         cb12 = fig.colorbar(im1, cax=cax12)
-        cb12.ax.tick_params(labelsize=8.2, colors="#475569")
-        cb12.set_label(unit_lbl, fontsize=8.5, color="#334155")
+        cb12.ax.tick_params(labelsize=8.2, colors="#4C5E6E")
+        cb12.set_label(unit_lbl, fontsize=8.5, color="#334554")
 
         cb3 = fig.colorbar(im3, cax=cax3)
-        cb3.ax.tick_params(labelsize=8.2, colors="#475569")
-        cb3.set_label(f"Δ {unit_lbl}", fontsize=8.5, color="#334155")
+        cb3.ax.tick_params(labelsize=8.2, colors="#4C5E6E")
+        cb3.set_label(f"Δ {unit_lbl}", fontsize=8.5, color="#334554")
 
     fig.subplots_adjust(left=0.10, right=0.93, top=0.95, bottom=0.02)
     png_buf = io.BytesIO()

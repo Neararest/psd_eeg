@@ -640,7 +640,7 @@ def render(
 
     st.write("")
     band_names_c = [b[0] for b in BAND_SPECS]
-    r1c_row3_l, r1c_row3_r = st.columns(2, gap="medium")
+    r1c_row3_l, r1c_row3_r = st.columns([1.0, 1.3], gap="medium")
 
     with r1c_row3_l:
         with card_container("card_t1_c_f_tbl"):

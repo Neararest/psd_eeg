@@ -137,39 +137,34 @@ def render_sticky_header(
             key="hdr_status_badges",
         )
 
-    k1, k2, k3, k4, k5 = st.columns(5, gap="small")
-    with k1:
-        ui.metric_card(
-            title="Sampling Rate (FS)",
-            content=f"{int(sfreq)} Hz",
-            description="PhysioNet EEGMMIDB",
-            key="kpi_fs",
-        )
-    with k2:
-        ui.metric_card(
-            title="Bandpass Aktif",
-            content=f"{low_cut:g}-{high_cut:g} Hz",
-            description=f"FIR {fir_order} vs IIR {iir_order}",
-            key="kpi_bp",
-        )
-    with k3:
-        ui.metric_card(
-            title="Phase Delay",
-            content=delay_str,
-            description="2 Arah" if is_zp else "1 Arah Kausal",
-            key="kpi_delay",
-        )
-    with k4:
-        ui.metric_card(
-            title="Uji Wilcoxon",
-            content=wilx_str,
-            description="Alpha EC vs EO",
-            key="kpi_wilcoxon",
-        )
-    with k5:
-        ui.metric_card(
-            title="Sepakat FIR vs IIR",
-            content=f"{agreement_pct:.1f}%",
-            description="Konsistensi 60 sesi",
-            key="kpi_agree",
-        )
+    render_html(
+        f"""
+        <div class="kpi-grid" aria-label="Ringkasan parameter filter aktif">
+            <div class="kpi-card">
+                <span class="kpi-title">Sampling Rate</span>
+                <span class="kpi-val">{int(sfreq)} Hz</span>
+                <span class="kpi-desc">PhysioNet EEGMMIDB</span>
+            </div>
+            <div class="kpi-card">
+                <span class="kpi-title">Bandpass Aktif</span>
+                <span class="kpi-val">{low_cut:g}-{high_cut:g} Hz</span>
+                <span class="kpi-desc">FIR {fir_order} vs IIR {iir_order}</span>
+            </div>
+            <div class="kpi-card">
+                <span class="kpi-title">Phase Delay</span>
+                <span class="kpi-val">{delay_str}</span>
+                <span class="kpi-desc">{"2 Arah" if is_zp else "1 Arah Kausal"}</span>
+            </div>
+            <div class="kpi-card">
+                <span class="kpi-title">Uji Wilcoxon</span>
+                <span class="kpi-val">{wilx_str}</span>
+                <span class="kpi-desc">Alpha EC vs EO</span>
+            </div>
+            <div class="kpi-card kpi-card-accent">
+                <span class="kpi-title">Sepakat FIR vs IIR</span>
+                <span class="kpi-val">{agreement_pct:.1f}%</span>
+                <span class="kpi-desc">Konsistensi 60 sesi</span>
+            </div>
+        </div>
+        """
+    )

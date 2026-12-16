@@ -33,7 +33,7 @@ def render(ctx: dict) -> None:
         f"{'100% Epoch Valid' if all_valid else 'Perlu Audit Epoch'}",
     )
 
-    col_d1, col_d2 = st.columns(2, gap="medium")
+    col_d1, col_d2 = st.columns([1.0, 1.15], gap="medium")
 
     with col_d1:
         with card_container("card_t5_a"):

@@ -38,9 +38,9 @@ def render(ctx: dict) -> None:
     t_aktif = ctx["t_aktif"]
     t_theta = ctx["t_theta"]
 
-    r4_top_l, r4_top_r = st.columns(2, gap="medium")
+    r4_top_l, r4_top_r = st.columns([1.22, 1.0], gap="medium")
     st.write("")
-    r4_bot_l, r4_bot_r = st.columns(2, gap="medium")
+    r4_bot_l, r4_bot_r = st.columns([1.0, 1.25], gap="medium")
     batas_aktif_abr = 1.0 / max(t_aktif, 1e-6)
 
     with r4_top_l:
@@ -149,20 +149,17 @@ def render(ctx: dict) -> None:
 
     with r4_top_r:
         with card_container("card_t4_b"):
-            cm_h1, cm_h2 = st.columns([1.35, 1.65], vertical_alignment="center")
-            with cm_h1:
-                render_panel_header("Confusion Matrix 4×4")
-            with cm_h2:
-                cm_mode = st.segmented_control(
-                    "Mode CM",
-                    options=["FIR vs IIR", "Ops FIR", "Ops IIR"],
-                    default="FIR vs IIR",
-                    selection_mode="single",
-                    required=True,
-                    label_visibility="collapsed",
-                    key="t4_cm_mode",
-                    width="stretch",
-                )
+            render_panel_header("Confusion Matrix 4×4")
+            cm_mode = st.segmented_control(
+                "Mode CM",
+                options=["FIR vs IIR", "Ops FIR", "Ops IIR"],
+                default="FIR vs IIR",
+                selection_mode="single",
+                required=True,
+                label_visibility="collapsed",
+                key="t4_cm_mode",
+                width="stretch",
+            )
             if cm_mode == "Ops FIR":
                 cm_mat = rb_res["cm_ops"]["FIR"]
                 cm_x, cm_y = "Prediksi FIR", "Target Operasional"

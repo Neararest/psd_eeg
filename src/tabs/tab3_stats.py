@@ -33,26 +33,23 @@ def render(ctx: dict) -> None:
     show_fir = ctx["show_fir"]
     show_iir = ctx["show_iir"]
 
-    r3_top_l, r3_top_r = st.columns(2, gap="medium")
+    r3_top_l, r3_top_r = st.columns([1.0, 1.45], gap="medium")
     st.write("")
-    r3_bot_l, r3_bot_r = st.columns(2, gap="medium")
+    r3_bot_l, r3_bot_r = st.columns([1.0, 1.5], gap="medium")
 
     with r3_top_l:
         with card_container("card_t3_a"):
-            t3a_1, t3a_2 = st.columns([1.05, 1.45], vertical_alignment="center")
-            with t3a_1:
-                render_panel_header("Distribusi Populasi & Grand Average")
-            with t3a_2:
-                pop_metric_lbl = st.segmented_control(
-                    "Metrik Pop",
-                    options=["Alpha Relatif (%)", "Beta Relatif (%)"],
-                    default="Alpha Relatif (%)",
-                    selection_mode="single",
-                    required=True,
-                    label_visibility="collapsed",
-                    key="t3_pop_metric",
-                    width="stretch",
-                )
+            render_panel_header("Distribusi Populasi & Grand Average")
+            pop_metric_lbl = st.segmented_control(
+                "Metrik Pop",
+                options=["Alpha Relatif (%)", "Beta Relatif (%)"],
+                default="Alpha Relatif (%)",
+                selection_mode="single",
+                required=True,
+                label_visibility="collapsed",
+                key="t3_pop_metric",
+                width="stretch",
+            )
             pop_col = (
                 "Alpha_rel" if pop_metric_lbl == "Alpha Relatif (%)" else "Beta_rel"
             )
@@ -234,20 +231,17 @@ def render(ctx: dict) -> None:
 
     with r3_bot_l:
         with card_container("card_t3_c"):
-            lat_h1, lat_h2 = st.columns([1.15, 1.35], vertical_alignment="center")
-            with lat_h1:
-                render_panel_header("Lateralisasi Motor Imagery")
-            with lat_h2:
-                lat_band = st.segmented_control(
-                    "Pita Lat",
-                    options=["Mu (8-13)", "Beta (13-30)"],
-                    default="Mu (8-13)",
-                    selection_mode="single",
-                    required=True,
-                    label_visibility="collapsed",
-                    key="t3_lat_band",
-                    width="stretch",
-                )
+            render_panel_header("Lateralisasi Motor Imagery")
+            lat_band = st.segmented_control(
+                "Pita Lat",
+                options=["Mu (8-13)", "Beta (13-30)"],
+                default="Mu (8-13)",
+                selection_mode="single",
+                required=True,
+                label_visibility="collapsed",
+                key="t3_lat_band",
+                width="stretch",
+            )
             lat_col = "Mu" if (lat_band or "Mu").startswith("Mu") else "Beta"
             if filter_view == "Keduanya":
                 df_l_all = df_lat.groupby(["Filter", "Tugas", "Kanal"], as_index=False)[

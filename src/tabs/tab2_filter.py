@@ -38,7 +38,7 @@ def render(ctx: dict) -> None:
 
     r2_top_l, r2_top_r = st.columns(2, gap="medium")
     st.write("")
-    r2_bot_l, r2_bot_r = st.columns(2, gap="medium")
+    r2_bot_l, r2_bot_r = st.columns([1.4, 1.0], gap="medium")
 
     with r2_top_l:
         with card_container("card_t2_a"):

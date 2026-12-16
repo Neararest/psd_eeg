@@ -671,7 +671,7 @@ def render(
             st.plotly_chart(fig_sub_f, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
     st.write("")
-    r1_row4_l, r1_row4_r = st.columns(2, gap="medium")
+    r1_row4_l, r1_row4_r = st.columns([1.3, 1.0], gap="medium")
     with r1_row4_l:
         with card_container("card_t1_f_tbl"):
             render_panel_header(
@@ -735,20 +735,17 @@ def render(
 
     with r1_row4_r:
         with card_container("card_t1_f_bar"):
-            fb_h1, fb_h2 = st.columns([1.45, 1.35], vertical_alignment="center")
-            with fb_h1:
-                render_panel_header("Grafik Bar Daya 5 Pita")
-            with fb_h2:
-                bar_unit = st.segmented_control(
-                    "Satuan Bar",
-                    options=["Absolut (µV²)", "Relatif (%)"],
-                    default="Absolut (µV²)",
-                    selection_mode="single",
-                    required=True,
-                    label_visibility="collapsed",
-                    key="t1_bar_unit_pill",
-                    width="stretch",
-                )
+            render_panel_header("Grafik Bar Daya 5 Pita")
+            bar_unit = st.segmented_control(
+                "Satuan Bar",
+                options=["Absolut (µV²)", "Relatif (%)"],
+                default="Absolut (µV²)",
+                selection_mode="single",
+                required=True,
+                label_visibility="collapsed",
+                key="t1_bar_unit_pill",
+                width="stretch",
+            )
             if not bar_unit:
                 bar_unit = "Absolut (µV²)"
             is_rel_bar = bar_unit == "Relatif (%)"

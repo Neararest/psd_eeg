@@ -446,7 +446,7 @@ def render(
                     "_persist_sub_method", "FFT"
                 )
             sub_h1, sub_hm, sub_h2 = st.columns(
-                [1.85, 0.60, 0.85], vertical_alignment="center"
+                [1.45, 0.75, 1.20], vertical_alignment="center"
             )
             with sub_hm:
                 sub_freq_method = st.segmented_control(
@@ -472,7 +472,7 @@ def render(
                     width="stretch",
                 )
         else:
-            sub_h1, sub_h2 = st.columns([2.2, 1.0], vertical_alignment="center")
+            sub_h1, sub_h2 = st.columns([1.6, 1.25], vertical_alignment="center")
             with sub_h2:
                 sub_domain = st.segmented_control(
                     "Domain Sub-pita",

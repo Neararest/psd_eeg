@@ -29,10 +29,10 @@ def apply_base_layout(
 ) -> go.Figure:
     """Standarisasi visual Plotly untuk grafik tunggal maupun multi-subplot."""
     default_margin = {
-        "t": 32 if show_legend else 14,
-        "b": 38 if x_title else 26,
-        "l": 50 if y_title else 36,
-        "r": 14,
+        "t": 34 if show_legend else 14,
+        "b": 44 if x_title else 34,
+        "l": 52 if y_title else 38,
+        "r": 16,
     }
     layout_kw = {
         "template": "plotly_white",
@@ -49,7 +49,7 @@ def apply_base_layout(
             "font": {"family": PLOT_SANS, "size": 11, "color": PLOT_INK},
         },
         "hovermode": hovermode,
-        "paper_bgcolor": "#FFFFFF",
+        "paper_bgcolor": "rgba(0,0,0,0)",
         "plot_bgcolor": "#FFFFFF",
         "font": {"family": PLOT_SANS, "size": 11, "color": PLOT_INK},
     }

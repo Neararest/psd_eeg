@@ -2,7 +2,12 @@
 
 import streamlit as st
 
-from src.ui.components import render_meta_strip, render_panel_header, render_table
+from src.ui.components import (
+    card_container,
+    render_meta_strip,
+    render_panel_header,
+    render_table,
+)
 
 
 def render(ctx: dict) -> None:
@@ -28,10 +33,10 @@ def render(ctx: dict) -> None:
         f"{'100% Epoch Valid' if all_valid else 'Perlu Audit Epoch'}",
     )
 
-    col_d1, col_d2 = st.columns(2, gap="small")
+    col_d1, col_d2 = st.columns(2, gap="medium")
 
     with col_d1:
-        with st.container(key="card_t5_a"):
+        with card_container("card_t5_a"):
             render_panel_header(
                 "Audit Durasi & Konfigurasi 20 Subjek",
                 "Sorotan S014 (Open 59.99 s)",
@@ -63,7 +68,7 @@ def render(ctx: dict) -> None:
             )
 
     with col_d2:
-        with st.container(key="card_t5_b"):
+        with card_container("card_t5_b"):
             render_panel_header(
                 "Verifikasi Event Run 4 (T0, T1, T2) & Epoch Aktif",
                 f"Audit 4.0 s · Total T1+T2: {tot_act}",

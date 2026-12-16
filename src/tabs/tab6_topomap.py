@@ -4,7 +4,7 @@ import numpy as np
 import streamlit as st
 
 from src.core.data_loader import load_topomap_64ch
-from src.ui.components import render_meta_strip, render_panel_header
+from src.ui.components import card_container, render_meta_strip, render_panel_header
 from src.ui.topomap import build_topomap_64ch_artifact
 
 
@@ -28,7 +28,7 @@ def render(ctx: dict) -> None:
     def_noverlap = ctx["def_noverlap"]
     def_epoch_tmax = ctx["def_epoch_tmax"]
 
-    with st.container(key="card_t6_main"):
+    with card_container("card_t6_main"):
         render_panel_header(
             f"Peta Topografi EEG 64 Kanal (Delta-Beta) · {selected_subject}",
             "Standar 10-10 · Prahitung 0.5-45 Hz (Zero-Phase)",

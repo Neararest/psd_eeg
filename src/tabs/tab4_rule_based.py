@@ -15,6 +15,7 @@ from src.core.config import (
     STATUS_CLASSES,
 )
 from src.ui.components import (
+    card_container,
     render_html,
     render_meta_strip,
     render_panel_header,
@@ -37,19 +38,20 @@ def render(ctx: dict) -> None:
     t_aktif = ctx["t_aktif"]
     t_theta = ctx["t_theta"]
 
-    r4_top_l, r4_top_r = st.columns(2, gap="small")
-    r4_bot_l, r4_bot_r = st.columns(2, gap="small")
+    r4_top_l, r4_top_r = st.columns(2, gap="medium")
+    st.write("")
+    r4_bot_l, r4_bot_r = st.columns(2, gap="medium")
     batas_aktif_abr = 1.0 / max(t_aktif, 1e-6)
 
     with r4_top_l:
-        with st.container(key="card_t4_a"):
+        with card_container("card_t4_a"):
             render_panel_header("Sebaran Rasio ABR")
             fig_abr = go.Figure()
             if t_rileks > batas_aktif_abr:
                 fig_abr.add_hrect(
                     y0=batas_aktif_abr,
                     y1=t_rileks,
-                    fillcolor="rgba(11, 110, 100, 0.10)",
+                    fillcolor="rgba(0, 55, 176, 0.08)",
                     line_width=0,
                 )
             fig_abr.add_hline(
@@ -146,8 +148,8 @@ def render(ctx: dict) -> None:
             st.plotly_chart(fig_abr, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
     with r4_top_r:
-        with st.container(key="card_t4_b"):
-            cm_h1, cm_h2 = st.columns([1.45, 1.55])
+        with card_container("card_t4_b"):
+            cm_h1, cm_h2 = st.columns([1.35, 1.65], vertical_alignment="center")
             with cm_h1:
                 render_panel_header("Confusion Matrix 4×4")
             with cm_h2:
@@ -184,10 +186,10 @@ def render(ctx: dict) -> None:
                     texttemplate="%{text}",
                     textfont={"family": PLOT_MONO, "size": 13.5},
                     colorscale=[
-                        [0.0, "#F5F8FA"],
-                        [0.25, "#CBEAE5"],
-                        [0.65, "#1E847C"],
-                        [1.0, "#0B4F4A"],
+                        [0.0, "#F8F9FF"],
+                        [0.25, "#DBEAFE"],
+                        [0.65, "#2563EB"],
+                        [1.0, "#0037B0"],
                     ],
                     showscale=False,
                     xgap=2,
@@ -209,7 +211,7 @@ def render(ctx: dict) -> None:
             st.plotly_chart(fig_cm, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
     with r4_bot_l:
-        with st.container(key="card_t4_c"):
+        with card_container("card_t4_c"):
             render_panel_header(
                 f"Indikator Rule-Based Subjek Terpilih ({selected_subject})"
             )
@@ -286,7 +288,7 @@ def render(ctx: dict) -> None:
             )
 
     with r4_bot_r:
-        with st.container(key="card_t4_d"):
+        with card_container("card_t4_d"):
             render_panel_header(
                 "Perbandingan Label Operasional",
                 f"Sepakat {agreement_pct:.1f}%",

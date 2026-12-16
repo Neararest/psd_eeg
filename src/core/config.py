@@ -7,20 +7,21 @@ import numpy as np
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / "dashboard_data"
 STYLE_PATH = ROOT_DIR / "src" / "assets" / "style.css"
+LOGO_PATH = ROOT_DIR / "src" / "assets" / "eegscope_logo.png"
 
 TRAPEZOID = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
 
-FIR_COLOR = "#0F766E"
-IIR_COLOR = "#C2410C"
-REF_COLOR = "#52525B"
-MI_COLOR = "#1D4ED8"
+FIR_COLOR = "#0037B0"
+IIR_COLOR = "#BB0112"
+REF_COLOR = "#434655"
+MI_COLOR = "#0F766E"
 
 BAND_SPECS = [
-    ("Delta", 0.5, 4.0, "rgba(103, 183, 187, 0.20)", "#475569"),
-    ("Theta", 4.0, 8.0, "rgba(244, 143, 155, 0.18)", "#6D28D9"),
-    ("Alpha", 8.0, 13.0, "rgba(245, 224, 120, 0.24)", "#C2410C"),
-    ("Beta", 13.0, 30.0, "rgba(247, 178, 118, 0.20)", "#0F766E"),
-    ("Gamma", 30.0, 45.0, "rgba(196, 181, 253, 0.18)", "#1D4ED8"),
+    ("Delta", 0.5, 4.0, "rgba(238, 242, 255, 0.85)", "#434655"),
+    ("Theta", 4.0, 8.0, "rgba(240, 253, 244, 0.85)", "#0F766E"),
+    ("Alpha", 8.0, 13.0, "rgba(254, 243, 199, 0.85)", "#0037B0"),
+    ("Beta", 13.0, 30.0, "rgba(255, 241, 242, 0.85)", "#BB0112"),
+    ("Gamma", 30.0, 45.0, "rgba(241, 245, 249, 0.85)", "#334155"),
 ]
 STATUS_CLASSES = ["Rileks", "Fokus", "Aktif", "Mengantuk"]
 TARGET_MAP_CODE = {"EO": "Fokus", "EC": "Rileks", "MI": "Aktif"}
@@ -68,4 +69,4 @@ COND_LABEL_TO_CODE = {
     "Motor Imagery (MI)": "MI",
 }
 COND_CODE_TO_LABEL = {v: k for k, v in COND_LABEL_TO_CODE.items()}
-COND_PALETTE = {"EO": "#2563EB", "EC": FIR_COLOR, "MI": IIR_COLOR}
+COND_PALETTE = {"EO": MI_COLOR, "EC": FIR_COLOR, "MI": IIR_COLOR}

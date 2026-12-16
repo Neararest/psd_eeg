@@ -15,6 +15,7 @@ from src.core.config import (
 )
 from src.core.dsp_engine import run_benchmark
 from src.ui.components import (
+    card_container,
     render_html,
     render_meta_strip,
     render_panel_header,
@@ -35,18 +36,19 @@ def render(ctx: dict) -> None:
     show_fir = ctx["show_fir"]
     show_iir = ctx["show_iir"]
 
-    r2_top_l, r2_top_r = st.columns(2, gap="small")
-    r2_bot_l, r2_bot_r = st.columns(2, gap="small")
+    r2_top_l, r2_top_r = st.columns(2, gap="medium")
+    st.write("")
+    r2_bot_l, r2_bot_r = st.columns(2, gap="medium")
 
     with r2_top_l:
-        with st.container(key="card_t2_a"):
+        with card_container("card_t2_a"):
             is_two_way = mode_filter == "Zero-Phase (2 Arah)"
             mag_hdr = (
                 f"Respons Magnitudo (2 Arah · |H(f)|²) · FIR {fir_order} vs IIR {iir_order}"
                 if is_two_way
                 else f"Respons Magnitudo (1 Arah · |H(f)|) · FIR {fir_order} vs IIR {iir_order}"
             )
-            t2a_h1, t2a_h2 = st.columns([2.0, 1.1])
+            t2a_h1, t2a_h2 = st.columns([1.9, 1.1], vertical_alignment="center")
             with t2a_h1:
                 render_panel_header(mag_hdr)
             with t2a_h2:
@@ -108,7 +110,7 @@ def render(ctx: dict) -> None:
             st.plotly_chart(fig_mag, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
     with r2_top_r:
-        with st.container(key="card_t2_b"):
+        with card_container("card_t2_b"):
             render_panel_header(
                 f"Respons Fase & Group Delay ({low_cut:g}-{high_cut:g} Hz)",
                 "1 Arah vs 2 Arah",
@@ -199,7 +201,7 @@ def render(ctx: dict) -> None:
             st.plotly_chart(fig_fg, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
     with r2_bot_l:
-        with st.container(key="card_t2_c"):
+        with card_container("card_t2_c"):
             is_two_way_v = mode_filter == "Zero-Phase (2 Arah)"
             verif_hdr = (
                 "Verifikasi Magnitudo 2 Arah (dB · |H(f)|²)"
@@ -236,8 +238,8 @@ def render(ctx: dict) -> None:
             bench_fn_lbl = (
                 "filtfilt vs sosfiltfilt" if is_two_way_v else "lfilter vs sosfilt"
             )
-            render_html('<div class="card-divider"></div>')
-            b_c1, b_c2 = st.columns([2.2, 1.0])
+            st.divider()
+            b_c1, b_c2 = st.columns([1.55, 1.15], vertical_alignment="center")
             with b_c1:
                 render_html(f'<div class="sub-tbl-title">{bench_title}</div>')
             with b_c2:
@@ -290,7 +292,7 @@ def render(ctx: dict) -> None:
                 )
 
     with r2_bot_r:
-        with st.container(key="card_t2_d"):
+        with card_container("card_t2_d"):
             bibo_badge = (
                 f"BIBO Stabil · max|p| = {flt_res['max_pole_iir']:.4f}"
                 if flt_res["is_bibo_stable"]

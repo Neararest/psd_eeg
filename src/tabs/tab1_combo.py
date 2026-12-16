@@ -28,7 +28,12 @@ from src.core.dsp_engine import (
     get_filtered_channel_signal,
 )
 from src.core.state import _sync_fft_from_pill
-from src.ui.components import render_meta_strip, render_panel_header, render_table
+from src.ui.components import (
+    card_container,
+    render_meta_strip,
+    render_panel_header,
+    render_table,
+)
 from src.ui.plots import (
     PLOT_BORDER,
     PLOT_INK,
@@ -170,9 +175,9 @@ def render(
         band_abs_f_3[cc], band_rel_f_3[cc] = ba_f, br_f
         band_abs_i_3[cc], band_rel_i_3[cc] = ba_i, br_i
 
-    r1c_row1_l, r1c_row1_r = st.columns(2, gap="small")
+    r1c_row1_l, r1c_row1_r = st.columns(2, gap="medium")
     with r1c_row1_l:
-        with st.container(key="card_t1_c_a"):
+        with card_container("card_t1_c_a"):
             render_panel_header(
                 f"Sinyal EEG 3 Kondisi (EO · EC · MI): {selected_subject}",
                 f"{time_combo_lbl} · {t_lo:g}-{t_hi:g} dtk",
@@ -231,8 +236,8 @@ def render(
             st.plotly_chart(fig_3, width="stretch", config=PLOTLY_CONFIG)
 
     with r1c_row1_r:
-        with st.container(key="card_t1_c_d"):
-            dc_h1, dc_h2 = st.columns([2.2, 0.95])
+        with card_container("card_t1_c_d"):
+            dc_h1, dc_h2 = st.columns([2.1, 1.0], vertical_alignment="center")
             with dc_h1:
                 fft3_hdr = (
                     "Spektrum Amplitudo FFT 3 Kondisi (FIR vs IIR)"
@@ -358,9 +363,10 @@ def render(
                 )
             st.plotly_chart(fig_d3, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
-    r1c_row2_l, r1c_row2_r = st.columns(2, gap="small")
+    st.write("")
+    r1c_row2_l, r1c_row2_r = st.columns(2, gap="medium")
     with r1c_row2_l:
-        with st.container(key="card_t1_c_b"):
+        with card_container("card_t1_c_b"):
             if filter_view == "Keduanya":
                 render_panel_header(
                     "Kurva Residual FIR - IIR 3 Kondisi (Domain Waktu)",
@@ -462,7 +468,7 @@ def render(
                 )
 
     with r1c_row2_r:
-        with st.container(key="card_t1_c_e"):
+        with card_container("card_t1_c_e"):
             welch3_hdr = (
                 f"Estimasi PSD Welch 3 Kondisi (FIR vs IIR · {f_plot_min:g}-{f_plot_max:g} Hz)"
                 if filter_view == "Keduanya"
@@ -632,13 +638,14 @@ def render(
                 f"noverlap={nov_combo_str} · MI Epoch 0-{epoch_tmax_val:g}s",
             )
 
+    st.write("")
     band_names_c = [b[0] for b in BAND_SPECS]
-    r1c_row3_l, r1c_row3_r = st.columns(2, gap="small")
+    r1c_row3_l, r1c_row3_r = st.columns(2, gap="medium")
 
     with r1c_row3_l:
-        with st.container(key="card_t1_c_f_tbl"):
+        with card_container("card_t1_c_f_tbl"):
             if filter_view == "Keduanya":
-                tb_h1, tb_h2 = st.columns([2.25, 0.85])
+                tb_h1, tb_h2 = st.columns([2.1, 0.95], vertical_alignment="center")
                 with tb_h1:
                     render_panel_header("Tabel Daya Pita Absolut 3 Kondisi (µV²)")
                 with tb_h2:
@@ -686,7 +693,7 @@ def render(
             render_meta_strip("Kanal Standar Sesi", std_combo_lbl)
 
     with r1c_row3_r:
-        with st.container(key="card_t1_c_f_bar"):
+        with card_container("card_t1_c_f_bar"):
             if filter_view == "Keduanya":
                 render_panel_header(
                     "Perbandingan Daya 5 Pita 3 Kondisi (µV²)",

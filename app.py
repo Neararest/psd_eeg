@@ -1,9 +1,16 @@
-"""Workstation interaktif analisis dan perbandingan filter digital FIR vs IIR (EEG)."""
+"""EEGScope: Workstation interaktif analisis filter digital FIR vs IIR (EEG)."""
 
+from PIL import Image
 import streamlit as st
+import streamlit_shadcn_ui as ui
+
+from src.core.config import LOGO_PATH
+
+_page_icon = Image.open(LOGO_PATH) if LOGO_PATH.exists() else None
 
 st.set_page_config(
-    page_title="Analisis Sinyal EEG · FIR vs IIR",
+    page_title="EEGScope · Analisis Sinyal EEG",
+    page_icon=_page_icon,
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -90,16 +97,19 @@ render_sidebar_actions(df_eval, STATE_DEFAULTS)
 
 show_fir = filter_view in ("Keduanya", "FIR")
 show_iir = filter_view in ("Keduanya", "IIR")
+short_ch = "Otomatis" if selected_channel.startswith("Otomatis") else selected_channel
 render_sticky_header(
     sfreq,
     low_cut,
     high_cut,
     fir_order,
+    iir_order,
     mode_filter,
     uji1_rows,
     show_fir,
     show_iir,
     agreement_pct,
+    active_channel_lbl=short_ch,
 )
 
 ctx = {
@@ -148,31 +158,29 @@ ctx = {
     "show_iir": show_iir,
 }
 
-tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
-    [
-        "Sinyal & Spektrum",
-        "Respons Filter & Bidang-Z",
-        "Statistik & Lateralisasi",
-        "Simulasi Rule-Based",
-        "Ringkasan Dataset",
-        "Topografi 64 Kanal",
-    ]
+TAB_OPTIONS = [
+    "Sinyal & Spektrum",
+    "Respons Filter",
+    "Statistik",
+    "Rule-Based",
+    "Dataset",
+    "Topografi 64ch",
+]
+active_tab = ui.tabs(
+    options=TAB_OPTIONS,
+    default_value=TAB_OPTIONS[0],
+    key="main_nav_tabs",
 )
 
-with tab1:
+if active_tab == "Sinyal & Spektrum":
     tab1_signal.render(ctx)
-
-with tab2:
+elif active_tab == "Respons Filter":
     tab2_filter.render(ctx)
-
-with tab3:
+elif active_tab == "Statistik":
     tab3_stats.render(ctx)
-
-with tab4:
+elif active_tab == "Rule-Based":
     tab4_rule_based.render(ctx)
-
-with tab5:
+elif active_tab == "Dataset":
     tab5_dataset.render(ctx)
-
-with tab6:
+elif active_tab == "Topografi 64ch":
     tab6_topomap.render(ctx)

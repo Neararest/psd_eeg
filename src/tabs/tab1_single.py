@@ -28,7 +28,13 @@ from src.core.dsp_engine import (
     get_filtered_channel_signal,
 )
 from src.core.state import _sync_fft_from_pill
-from src.ui.components import render_meta_strip, render_panel_header, render_table
+from src.ui.components import (
+    card_container,
+    render_html,
+    render_meta_strip,
+    render_panel_header,
+    render_table,
+)
 from src.ui.plots import (
     PLOT_BORDER,
     PLOT_MONO,
@@ -153,9 +159,9 @@ def render(
     b_abs_f, b_rel_f = _band_powers_from_psd(fw_t1, psd_f_t1)
     b_abs_i, b_rel_i = _band_powers_from_psd(fw_t1, psd_i_t1)
 
-    r1_row1_l, r1_row1_r = st.columns(2, gap="small")
+    r1_row1_l, r1_row1_r = st.columns(2, gap="medium")
     with r1_row1_l:
-        with st.container(key="card_t1_a"):
+        with card_container("card_t1_a"):
             render_panel_header(
                 f"Sinyal EEG Domain Waktu · {selected_subject}",
                 f"{c_code} · {time_ch_lbl} · {t_lo:g}-{t_hi:g} s",
@@ -196,9 +202,9 @@ def render(
             st.plotly_chart(fig_a, width="stretch", config=PLOTLY_CONFIG)
 
     with r1_row1_r:
-        with st.container(key="card_t1_d"):
+        with card_container("card_t1_d"):
             render_panel_header(f"Spektrum Amplitudo FFT (0-{f_plot_max:g} Hz)")
-            d_h2, d_h3 = st.columns([1.45, 1.0], gap="small")
+            d_h2, d_h3 = st.columns([1.45, 1.0], gap="small", vertical_alignment="center")
             with d_h2:
                 fft_win_lbl = st.segmented_control(
                     "FFT Win",
@@ -257,7 +263,7 @@ def render(
                 }
                 if not use_db:
                     fir_d_kw["fill"] = "tozeroy"
-                    fir_d_kw["fillcolor"] = "rgba(11, 110, 100, 0.09)"
+                    fir_d_kw["fillcolor"] = "rgba(0, 55, 176, 0.08)"
                 fig_d.add_trace(go.Scatter(**fir_d_kw))
             if show_iir:
                 fig_d.add_trace(
@@ -277,9 +283,10 @@ def render(
             )
             st.plotly_chart(fig_d, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
-    r1_row2_l, r1_row2_r = st.columns(2, gap="small")
+    st.write("")
+    r1_row2_l, r1_row2_r = st.columns(2, gap="medium")
     with r1_row2_l:
-        with st.container(key="card_t1_b"):
+        with card_container("card_t1_b"):
             if filter_view == "Keduanya":
                 render_panel_header(
                     "Residual (FIR - IIR)",
@@ -296,7 +303,7 @@ def render(
                         name="FIR - IIR",
                         line={"color": FIR_COLOR, "width": 1.3},
                         fill="tozeroy",
-                        fillcolor="rgba(11, 110, 100, 0.09)",
+                        fillcolor="rgba(0, 55, 176, 0.08)",
                     )
                 )
                 apply_base_layout(
@@ -317,9 +324,9 @@ def render(
                 sig_s = f_sl if filter_view == "FIR" else i_sl
                 env_col = FIR_COLOR if filter_view == "FIR" else IIR_COLOR
                 env_fill = (
-                    "rgba(11, 110, 100, 0.12)"
+                    "rgba(0, 55, 176, 0.10)"
                     if filter_view == "FIR"
-                    else "rgba(184, 67, 20, 0.12)"
+                    else "rgba(187, 1, 18, 0.10)"
                 )
                 rms_s = float(np.sqrt(np.mean(sig_s**2)))
                 rms_env = _compute_moving_rms(sig_s, sfreq, 0.5)
@@ -352,7 +359,7 @@ def render(
                 )
 
     with r1_row2_r:
-        with st.container(key="card_t1_e"):
+        with card_container("card_t1_e"):
             render_panel_header(
                 f"Estimasi PSD Metode Welch ({f_plot_min:g}-{f_plot_max:g} Hz)"
             )
@@ -393,7 +400,7 @@ def render(
                         name=f"FIR (Orde {fir_order})",
                         line={"color": FIR_COLOR, "width": 1.85},
                         fill="tozeroy",
-                        fillcolor="rgba(11, 110, 100, 0.12)",
+                        fillcolor="rgba(0, 55, 176, 0.10)",
                     )
                 )
                 y_pool.append(psd_f_lin)
@@ -420,7 +427,8 @@ def render(
                 f"Δf={sfreq / nseg_t1:.2f} Hz{mi_meta_suffix}",
             )
 
-    with st.container(key="card_t1_sub_full"):
+    st.write("")
+    with card_container("card_t1_sub_full"):
         is_freq_mode = (
             st.session_state.get("t1_sub_domain_pill", "Domain Waktu")
             == "Domain Frekuensi"
@@ -437,7 +445,9 @@ def render(
                 st.session_state["t1_sub_freq_method"] = st.session_state.get(
                     "_persist_sub_method", "FFT"
                 )
-            sub_h1, sub_hm, sub_h2 = st.columns([1.85, 0.60, 0.85])
+            sub_h1, sub_hm, sub_h2 = st.columns(
+                [1.85, 0.60, 0.85], vertical_alignment="center"
+            )
             with sub_hm:
                 sub_freq_method = st.segmented_control(
                     "Metode Sub-pita",
@@ -462,7 +472,7 @@ def render(
                     width="stretch",
                 )
         else:
-            sub_h1, sub_h2 = st.columns([2.4, 0.9])
+            sub_h1, sub_h2 = st.columns([2.2, 1.0], vertical_alignment="center")
             with sub_h2:
                 sub_domain = st.segmented_control(
                     "Domain Sub-pita",
@@ -489,6 +499,32 @@ def render(
                     else f"{selected_subject} · {c_code} · {std_ch_lbl}"
                 )
             render_panel_header("Dekomposisi 5 Sub-pita EEG (Delta-Gamma)", sub_meta)
+
+        # 5-band relative energy summary strip (real Welch data, Stitch layout)
+        rel_src = b_rel_i if filter_view == "IIR" else b_rel_f
+        dom_band = max(rel_src, key=rel_src.get)
+        band_bg_map = {
+            "Delta": "#EEF2FF",
+            "Theta": "#F0FDF4",
+            "Alpha": "#FEF3C7",
+            "Beta": "#FFF1F2",
+            "Gamma": "#F1F5F9",
+        }
+        band_cards = []
+        for b_name, f_lo, f_hi, _, _ in BAND_SPECS:
+            is_dom = b_name == dom_band
+            cls_c = "band-card band-card-dom" if is_dom else "band-card"
+            dom_tag = '<span class="band-dom-tag">Dominan</span>' if is_dom else ""
+            band_cards.append(
+                f'<div class="{cls_c}" style="background:{band_bg_map[b_name]};">'
+                f'<div class="band-card-top">'
+                f'<span class="band-name">{b_name}</span>'
+                f'<span class="band-hz">{f_lo:g}-{f_hi:g} Hz</span></div>'
+                f'<div class="band-val-row">'
+                f'<span class="band-val">{rel_src[b_name]:.1f}%</span>'
+                f"{dom_tag}</div></div>"
+            )
+        render_html(f'<div class="band-strip">{"".join(band_cards)}</div>')
 
         sub_freq_scale = str(st.session_state.get("_persist_sub_scale", "Linier"))
         sub_same_y = bool(st.session_state.get("_persist_sub_same_y", False))
@@ -634,9 +670,10 @@ def render(
             )
             st.plotly_chart(fig_sub_f, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
-    r1_row4_l, r1_row4_r = st.columns(2, gap="small")
+    st.write("")
+    r1_row4_l, r1_row4_r = st.columns(2, gap="medium")
     with r1_row4_l:
-        with st.container(key="card_t1_f_tbl"):
+        with card_container("card_t1_f_tbl"):
             render_panel_header(
                 "Daya Pita Absolut (µV²) & Relatif (%)",
                 f"{selected_subject} · {c_code} · {std_ch_lbl}",
@@ -697,8 +734,8 @@ def render(
             render_meta_strip("Total Daya (0.5-45 Hz)", tot_val_str)
 
     with r1_row4_r:
-        with st.container(key="card_t1_f_bar"):
-            fb_h1, fb_h2 = st.columns([1.65, 1.35])
+        with card_container("card_t1_f_bar"):
+            fb_h1, fb_h2 = st.columns([1.45, 1.35], vertical_alignment="center")
             with fb_h1:
                 render_panel_header("Grafik Bar Daya 5 Pita")
             with fb_h2:

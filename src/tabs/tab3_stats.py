@@ -12,7 +12,13 @@ from src.core.config import (
     IIR_COLOR,
     PLOTLY_EXPORT_CONFIG,
 )
-from src.ui.components import fmt_p_html, render_html, render_panel_header, render_table
+from src.ui.components import (
+    card_container,
+    fmt_p_html,
+    render_html,
+    render_panel_header,
+    render_table,
+)
 from src.ui.plots import PLOT_BORDER, PLOT_INK, PLOT_MONO, apply_base_layout
 
 
@@ -27,12 +33,13 @@ def render(ctx: dict) -> None:
     show_fir = ctx["show_fir"]
     show_iir = ctx["show_iir"]
 
-    r3_top_l, r3_top_r = st.columns(2, gap="small")
-    r3_bot_l, r3_bot_r = st.columns(2, gap="small")
+    r3_top_l, r3_top_r = st.columns(2, gap="medium")
+    st.write("")
+    r3_bot_l, r3_bot_r = st.columns(2, gap="medium")
 
     with r3_top_l:
-        with st.container(key="card_t3_a"):
-            t3a_1, t3a_2 = st.columns([1.05, 1.45])
+        with card_container("card_t3_a"):
+            t3a_1, t3a_2 = st.columns([1.05, 1.45], vertical_alignment="center")
             with t3a_1:
                 render_panel_header("Distribusi Populasi & Grand Average")
             with t3a_2:
@@ -74,7 +81,7 @@ def render(ctx: dict) -> None:
                         name="FIR",
                         offsetgroup="FIR",
                         marker_color=FIR_COLOR,
-                        fillcolor="rgba(11, 110, 100, 0.16)",
+                        fillcolor="rgba(0, 55, 176, 0.14)",
                     )
                 )
                 fig_pop.add_trace(
@@ -84,7 +91,7 @@ def render(ctx: dict) -> None:
                         name="IIR",
                         offsetgroup="IIR",
                         marker_color=IIR_COLOR,
-                        fillcolor="rgba(184, 67, 20, 0.16)",
+                        fillcolor="rgba(187, 1, 18, 0.14)",
                     )
                 )
                 fig_pop.add_trace(
@@ -133,9 +140,9 @@ def render(ctx: dict) -> None:
                             y=piv_p3[c_code].values,
                             name=c_code,
                             marker_color=col_plot,
-                            fillcolor="rgba(11, 110, 100, 0.14)"
+                            fillcolor="rgba(0, 55, 176, 0.13)"
                             if flt_plot == "FIR"
-                            else "rgba(184, 67, 20, 0.14)",
+                            else "rgba(187, 1, 18, 0.13)",
                             showlegend=False,
                             width=0.38,
                         )
@@ -161,7 +168,7 @@ def render(ctx: dict) -> None:
             st.plotly_chart(fig_pop, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
     with r3_top_r:
-        with st.container(key="card_t3_b"):
+        with card_container("card_t3_b"):
             render_panel_header("Uji Wilcoxon Signed-Rank")
             render_html(
                 '<div class="sub-tbl-title">'
@@ -226,8 +233,8 @@ def render(ctx: dict) -> None:
             )
 
     with r3_bot_l:
-        with st.container(key="card_t3_c"):
-            lat_h1, lat_h2 = st.columns([1.2, 1.3])
+        with card_container("card_t3_c"):
+            lat_h1, lat_h2 = st.columns([1.15, 1.35], vertical_alignment="center")
             with lat_h1:
                 render_panel_header("Lateralisasi Motor Imagery")
             with lat_h2:
@@ -337,8 +344,8 @@ def render(ctx: dict) -> None:
             st.plotly_chart(fig_lat, width="stretch", config=PLOTLY_EXPORT_CONFIG)
 
     with r3_bot_r:
-        with st.container(key="card_t3_d"):
-            td_h1, td_h2 = st.columns([2.0, 1.1])
+        with card_container("card_t3_d"):
+            td_h1, td_h2 = st.columns([1.8, 1.2], vertical_alignment="center")
             with td_h1:
                 tbl_t3_title = (
                     "Tabel Evaluasi 20 Subjek (FIR vs IIR)"

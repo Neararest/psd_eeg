@@ -1,8 +1,12 @@
-"""Komponen HTML/CSS, header editorial EEG, meta strip, dan tabel ilmiah."""
+"""Komponen UI shadcn/ui, native bordered cards, header brand, dan tabel ilmiah."""
+
+import base64
+from functools import lru_cache
 
 import streamlit as st
+import streamlit_shadcn_ui as ui
 
-from src.core.config import STYLE_PATH
+from src.core.config import LOGO_PATH, STYLE_PATH
 
 
 def render_html(raw_html: str) -> None:
@@ -12,13 +16,27 @@ def render_html(raw_html: str) -> None:
 
 
 def load_css() -> None:
-    """Muat berkas CSS eksternal ke halaman Streamlit."""
+    """Muat berkas CSS eksternal ringan ke halaman Streamlit."""
     css_text = STYLE_PATH.read_text(encoding="utf-8")
     render_html(f"<style>\n{css_text}\n</style>")
 
 
+@lru_cache(maxsize=1)
+def _logo_data_uri() -> str:
+    """Encode logo PNG sekali saja sebagai data URI untuk header brand."""
+    if not LOGO_PATH.exists():
+        return ""
+    b64 = base64.b64encode(LOGO_PATH.read_bytes()).decode("ascii")
+    return f"data:image/png;base64,{b64}"
+
+
+def card_container(key: str | None = None):
+    """Kembalikan st.container native dengan border, padding, gap, dan equal height."""
+    return st.container(border=True, height="stretch", gap="medium", key=key)
+
+
 def render_panel_header(title: str, metric_text: str = "") -> None:
-    """Render judul panel (dan metrik kanan opsional) di luar kanvas grafik."""
+    """Render judul panel dan lencana metrik opsional di dalam kartu."""
     right_html = (
         f'<span class="panel-metric">{metric_text}</span>' if metric_text else ""
     )
@@ -30,7 +48,7 @@ def render_panel_header(title: str, metric_text: str = "") -> None:
 
 
 def render_meta_strip(label: str, value: str, tone: str = "neutral") -> None:
-    """Render strip metadata atau catatan status yang membungkus rapi di semua layar."""
+    """Render strip metadata atau catatan status yang membungkus rapi."""
     cls = "meta-strip meta-strip-warn" if tone == "warn" else "meta-strip"
     lbl_html = f'<span class="meta-strip-lbl">{label}</span>' if label else ""
     render_html(
@@ -66,13 +84,15 @@ def render_sticky_header(
     low_cut: float,
     high_cut: float,
     fir_order: int,
+    iir_order: int,
     mode_filter: str,
     uji1_rows: list[dict],
     show_fir: bool,
     show_iir: bool,
     agreement_pct: float,
+    active_channel_lbl: str = "Otomatis",
 ) -> None:
-    """Render header editorial ringkas dengan 5 kartu telemetri parameter aktif."""
+    """Render header brand EEGScope, shadcn badges, dan 5 kartu KPI shadcn/ui."""
     active_u1_p = [
         r["p-value"]
         for r in uji1_rows
@@ -81,55 +101,75 @@ def render_sticky_header(
     ]
     p_wilx_alpha = max(active_u1_p) if active_u1_p else 1.0
     wilx_str = "p < 0.001" if p_wilx_alpha < 0.001 else f"p = {p_wilx_alpha:.3f}"
-    delay_str = (
-        "0 smp"
-        if mode_filter == "Zero-Phase (2 Arah)"
-        else f"{fir_order // 2} smp / NL"
+    is_zp = mode_filter == "Zero-Phase (2 Arah)"
+    delay_str = "0 smp" if is_zp else f"{fir_order // 2} smp / NL"
+    logo_uri = _logo_data_uri()
+    logo_html = (
+        f'<img src="{logo_uri}" alt="" width="42" height="42" class="eeg-logo-img" />'
+        if logo_uri
+        else ""
     )
-    eeg_svg = (
-        '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" '
-        'stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" '
-        'stroke-linejoin="round" aria-hidden="true">'
-        '<polyline points="2 12 6 12 8.5 5 11.5 19 14.5 9 17 14 19 12 22 12"/>'
-        "</svg>"
-    )
-    # Use role="heading" instead of <h1> so Streamlit's .stMarkdown h1 styles never hijack it
-    render_html(
-        f"""
-        <header class="eeg-header" role="banner">
-            <div class="eeg-brand">
-                <div class="eeg-icon-box">{eeg_svg}</div>
-                <div class="eeg-title-wrap">
+
+    hdr_l, hdr_r = st.columns([2.2, 1.0], vertical_alignment="center")
+    with hdr_l:
+        render_html(
+            f"""
+            <header class="eeg-brand" role="banner">
+                {logo_html}
+                <div>
                     <div class="eeg-title-text" role="heading" aria-level="1">
-                        Analisis Sinyal EEG · FIR vs IIR
+                        EEGScope · Analisis Sinyal EEG (FIR vs IIR)
                     </div>
                     <div class="eeg-sub-text">
                         PhysioNet EEGMMIDB · 20 Subjek · 5 Kanal ROI &amp; Topografi 64 Kanal
                     </div>
                 </div>
-            </div>
-            <div class="eeg-telemetry" aria-label="Ringkasan parameter filter aktif">
-                <div class="tel-tile">
-                    <span class="tel-key">FS</span>
-                    <span class="tel-val">{int(sfreq)} Hz</span>
-                </div>
-                <div class="tel-tile">
-                    <span class="tel-key">Bandpass</span>
-                    <span class="tel-val">{low_cut:g}-{high_cut:g} Hz</span>
-                </div>
-                <div class="tel-tile">
-                    <span class="tel-key">Delay</span>
-                    <span class="tel-val">{delay_str}</span>
-                </div>
-                <div class="tel-tile">
-                    <span class="tel-key">Wilcoxon</span>
-                    <span class="tel-val">{wilx_str}</span>
-                </div>
-                <div class="tel-tile tel-tile-accent">
-                    <span class="tel-key">Sepakat</span>
-                    <span class="tel-val">{agreement_pct:.1f}%</span>
-                </div>
-            </div>
-        </header>
-        """
-    )
+            </header>
+            """
+        )
+    with hdr_r:
+        ui.badges(
+            badge_list=[
+                ("Zero-Phase" if is_zp else "Kausal 1 Arah", "default"),
+                (f"Kanal: {active_channel_lbl}", "secondary"),
+            ],
+            class_name="flex gap-2 justify-end flex-wrap",
+            key="hdr_status_badges",
+        )
+
+    k1, k2, k3, k4, k5 = st.columns(5, gap="small")
+    with k1:
+        ui.metric_card(
+            title="Sampling Rate (FS)",
+            content=f"{int(sfreq)} Hz",
+            description="PhysioNet EEGMMIDB",
+            key="kpi_fs",
+        )
+    with k2:
+        ui.metric_card(
+            title="Bandpass Aktif",
+            content=f"{low_cut:g}-{high_cut:g} Hz",
+            description=f"FIR {fir_order} vs IIR {iir_order}",
+            key="kpi_bp",
+        )
+    with k3:
+        ui.metric_card(
+            title="Phase Delay",
+            content=delay_str,
+            description="2 Arah" if is_zp else "1 Arah Kausal",
+            key="kpi_delay",
+        )
+    with k4:
+        ui.metric_card(
+            title="Uji Wilcoxon",
+            content=wilx_str,
+            description="Alpha EC vs EO",
+            key="kpi_wilcoxon",
+        )
+    with k5:
+        ui.metric_card(
+            title="Sepakat FIR vs IIR",
+            content=f"{agreement_pct:.1f}%",
+            description="Konsistensi 60 sesi",
+            key="kpi_agree",
+        )

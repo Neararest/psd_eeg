@@ -10,10 +10,10 @@ from src.core.dsp_engine import compute_windowed_fft
 
 PLOT_SANS = "Plus Jakarta Sans, -apple-system, sans-serif"
 PLOT_MONO = "IBM Plex Mono, ui-monospace, monospace"
-PLOT_GRID = "#ECEAE4"
-PLOT_BORDER = "#E4E0D8"
-PLOT_INK = "#18181B"
-PLOT_MUTED = "#52525B"
+PLOT_GRID = "#E0E1F4"
+PLOT_BORDER = "#C4C5D7"
+PLOT_INK = "#0B1C30"
+PLOT_MUTED = "#434655"
 
 
 def apply_base_layout(
@@ -112,7 +112,7 @@ def _build_subband_freq_5rows_fig(
             y_axis_lbl = "Amplitudo FFT (µV)"
             unit = "µV"
         fir_w, iir_w, one_w = 1.30, 1.25, 1.30
-        fir_fill = "rgba(11, 110, 100, 0.09)"
+        fir_fill = "rgba(0, 55, 176, 0.08)"
         one_alpha = 0.10
     else:
         nfft_vis = max(nperseg * 4, 2048)
@@ -148,7 +148,7 @@ def _build_subband_freq_5rows_fig(
             y_axis_lbl = "PSD (µV²/Hz)"
         unit = "µV²"
         fir_w, iir_w, one_w = 1.50, 1.40, 1.50
-        fir_fill = "rgba(11, 110, 100, 0.11)"
+        fir_fill = "rgba(0, 55, 176, 0.10)"
         one_alpha = 0.13
 
     band_ticks = {

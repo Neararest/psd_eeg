@@ -2,7 +2,6 @@
 
 from PIL import Image
 import streamlit as st
-import streamlit_shadcn_ui as ui
 
 from src.core.config import LOGO_PATH
 
@@ -12,7 +11,7 @@ st.set_page_config(
     page_title="EEGScope · Analisis Sinyal EEG",
     page_icon=_page_icon,
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="auto",
 )
 
 from src.core.data_loader import load_dashboard_assets, validate_required_assets  # noqa: E402
@@ -30,7 +29,7 @@ from src.tabs import (  # noqa: E402
     tab5_dataset,
     tab6_topomap,
 )
-from src.ui.components import load_css, render_sticky_header  # noqa: E402
+from src.ui.components import load_css, render_brand_header, render_kpi_strip  # noqa: E402
 from src.ui.sidebar import render_sidebar_actions, render_sidebar_controls  # noqa: E402
 
 load_css()
@@ -98,19 +97,47 @@ render_sidebar_actions(df_eval, STATE_DEFAULTS)
 show_fir = filter_view in ("Keduanya", "FIR")
 show_iir = filter_view in ("Keduanya", "IIR")
 short_ch = "Otomatis" if selected_channel.startswith("Otomatis") else selected_channel
-render_sticky_header(
-    sfreq,
-    low_cut,
-    high_cut,
-    fir_order,
-    iir_order,
-    mode_filter,
-    uji1_rows,
-    show_fir,
-    show_iir,
-    agreement_pct,
-    active_channel_lbl=short_ch,
-)
+
+TAB_OPTIONS = [
+    "Sinyal & Spektrum",
+    "Respons Filter",
+    "Statistik",
+    "Rule-Based",
+    "Dataset",
+    "Topografi",
+]
+
+render_brand_header(mode_filter, active_channel_lbl=short_ch)
+
+with st.container(key="sticky_topbar"):
+    render_kpi_strip(
+        selected_subject,
+        selected_session,
+        sfreq,
+        low_cut,
+        high_cut,
+        fir_order,
+        iir_order,
+        mode_filter,
+        uji1_rows,
+        show_fir,
+        show_iir,
+        agreement_pct,
+        active_channel_lbl=short_ch,
+    )
+    active_tab = (
+        st.segmented_control(
+            "Navigasi Tab",
+            options=TAB_OPTIONS,
+            default=TAB_OPTIONS[0],
+            selection_mode="single",
+            required=True,
+            label_visibility="collapsed",
+            key="main_nav_tabs",
+            width="stretch",
+        )
+        or TAB_OPTIONS[0]
+    )
 
 ctx = {
     "raw_store": raw_store,
@@ -158,20 +185,6 @@ ctx = {
     "show_iir": show_iir,
 }
 
-TAB_OPTIONS = [
-    "Sinyal & Spektrum",
-    "Respons Filter",
-    "Statistik",
-    "Rule-Based",
-    "Dataset",
-    "Topografi 64ch",
-]
-active_tab = ui.tabs(
-    options=TAB_OPTIONS,
-    default_value=TAB_OPTIONS[0],
-    key="main_nav_tabs",
-)
-
 if active_tab == "Sinyal & Spektrum":
     tab1_signal.render(ctx)
 elif active_tab == "Respons Filter":
@@ -182,5 +195,5 @@ elif active_tab == "Rule-Based":
     tab4_rule_based.render(ctx)
 elif active_tab == "Dataset":
     tab5_dataset.render(ctx)
-elif active_tab == "Topografi 64ch":
+elif active_tab == "Topografi":
     tab6_topomap.render(ctx)

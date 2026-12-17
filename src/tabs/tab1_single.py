@@ -204,7 +204,7 @@ def render(
     with r1_row1_r:
         with card_container("card_t1_d"):
             render_panel_header(f"Spektrum Amplitudo FFT (0-{f_plot_max:g} Hz)")
-            d_h2, d_h3 = st.columns([1.45, 1.0], gap="small", vertical_alignment="center")
+            d_h2, d_h3 = st.columns([1.55, 1.0], gap="small", vertical_alignment="center")
             with d_h2:
                 fft_win_lbl = st.segmented_control(
                     "FFT Win",

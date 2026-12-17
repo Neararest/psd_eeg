@@ -6,7 +6,7 @@ from functools import lru_cache
 import streamlit as st
 import streamlit_shadcn_ui as ui
 
-from src.core.config import LOGO_PATH, STYLE_PATH
+from src.core.config import COND_LABEL_TO_CODE, LOGO_PATH, STYLE_PATH
 
 
 def render_html(raw_html: str) -> None:
@@ -79,7 +79,51 @@ def fmt_p_html(p_val: float) -> str:
     return f"{p_val:.2e}" if p_val < 0.001 else f"{p_val:.4f}"
 
 
-def render_sticky_header(
+def render_brand_header(
+    mode_filter: str,
+    active_channel_lbl: str = "Otomatis",
+) -> None:
+    """Render header brand EEGScope dengan logo kustom dan shadcn status badges."""
+    is_zp = mode_filter == "Zero-Phase (2 Arah)"
+    logo_uri = _logo_data_uri()
+    logo_html = (
+        f'<img src="{logo_uri}" alt="" width="42" height="42" class="eeg-logo-img" />'
+        if logo_uri
+        else ""
+    )
+
+    with st.container(key="brand_header"):
+        hdr_l, hdr_r = st.columns([2.2, 1.0], vertical_alignment="center")
+        with hdr_l:
+            render_html(
+                f"""
+                <header class="eeg-brand" role="banner">
+                    {logo_html}
+                    <div>
+                        <div class="eeg-title-text" role="heading" aria-level="1">
+                            EEGScope · Analisis Sinyal EEG (FIR vs IIR)
+                        </div>
+                        <div class="eeg-sub-text">
+                            PhysioNet EEGMMIDB · 20 Subjek · 5 Kanal ROI &amp; Topografi 64 Kanal
+                        </div>
+                    </div>
+                </header>
+                """
+            )
+        with hdr_r:
+            ui.badges(
+                badge_list=[
+                    ("Zero-Phase" if is_zp else "Kausal 1 Arah", "default"),
+                    (f"Kanal: {active_channel_lbl}", "secondary"),
+                ],
+                class_name="flex gap-2 justify-end flex-wrap",
+                key="hdr_status_badges",
+            )
+
+
+def render_kpi_strip(
+    selected_subject: str,
+    selected_session: str,
     sfreq: float,
     low_cut: float,
     high_cut: float,
@@ -92,7 +136,7 @@ def render_sticky_header(
     agreement_pct: float,
     active_channel_lbl: str = "Otomatis",
 ) -> None:
-    """Render header brand EEGScope, shadcn badges, dan 5 kartu KPI shadcn/ui."""
+    """Render 5 kartu KPI live yang menempel di sticky topbar saat scroll."""
     active_u1_p = [
         r["p-value"]
         for r in uji1_rows
@@ -103,47 +147,19 @@ def render_sticky_header(
     wilx_str = "p < 0.001" if p_wilx_alpha < 0.001 else f"p = {p_wilx_alpha:.3f}"
     is_zp = mode_filter == "Zero-Phase (2 Arah)"
     delay_str = "0 smp" if is_zp else f"{fir_order // 2} smp / NL"
-    logo_uri = _logo_data_uri()
-    logo_html = (
-        f'<img src="{logo_uri}" alt="" width="42" height="42" class="eeg-logo-img" />'
-        if logo_uri
-        else ""
+    sess_code = (
+        "3 Kondisi"
+        if selected_session == "Kombinasi 3 Kondisi"
+        else COND_LABEL_TO_CODE.get(selected_session, selected_session)
     )
-
-    hdr_l, hdr_r = st.columns([2.2, 1.0], vertical_alignment="center")
-    with hdr_l:
-        render_html(
-            f"""
-            <header class="eeg-brand" role="banner">
-                {logo_html}
-                <div>
-                    <div class="eeg-title-text" role="heading" aria-level="1">
-                        EEGScope · Analisis Sinyal EEG (FIR vs IIR)
-                    </div>
-                    <div class="eeg-sub-text">
-                        PhysioNet EEGMMIDB · 20 Subjek · 5 Kanal ROI &amp; Topografi 64 Kanal
-                    </div>
-                </div>
-            </header>
-            """
-        )
-    with hdr_r:
-        ui.badges(
-            badge_list=[
-                ("Zero-Phase" if is_zp else "Kausal 1 Arah", "default"),
-                (f"Kanal: {active_channel_lbl}", "secondary"),
-            ],
-            class_name="flex gap-2 justify-end flex-wrap",
-            key="hdr_status_badges",
-        )
 
     render_html(
         f"""
         <div class="kpi-grid" aria-label="Ringkasan parameter filter aktif">
             <div class="kpi-card">
-                <span class="kpi-title">Sampling Rate</span>
-                <span class="kpi-val">{int(sfreq)} Hz</span>
-                <span class="kpi-desc">PhysioNet EEGMMIDB</span>
+                <span class="kpi-title">Subjek &amp; Sesi</span>
+                <span class="kpi-val">{selected_subject} · {sess_code}</span>
+                <span class="kpi-desc">{int(sfreq)} Hz · {active_channel_lbl}</span>
             </div>
             <div class="kpi-card">
                 <span class="kpi-title">Bandpass Aktif</span>

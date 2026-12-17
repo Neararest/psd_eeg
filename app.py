@@ -29,7 +29,14 @@ from src.tabs import (  # noqa: E402
     tab5_dataset,
     tab6_topomap,
 )
-from src.ui.components import load_css, render_brand_header, render_kpi_strip  # noqa: E402
+import importlib  # noqa: E402
+import src.ui.components as _ui_components  # noqa: E402
+
+if not hasattr(_ui_components, "render_brand_header"):
+    _ui_components = importlib.reload(_ui_components)
+load_css = _ui_components.load_css
+render_brand_header = _ui_components.render_brand_header
+render_kpi_strip = _ui_components.render_kpi_strip
 from src.ui.sidebar import render_sidebar_actions, render_sidebar_controls  # noqa: E402
 
 load_css()

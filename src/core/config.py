@@ -25,7 +25,6 @@ BAND_SPECS = [
 ]
 STATUS_CLASSES = ["Rileks", "Fokus", "Aktif", "Mengantuk"]
 TARGET_MAP_CODE = {"EO": "Fokus", "EC": "Rileks", "MI": "Aktif"}
-PLOTLY_CONFIG = {"displayModeBar": False}
 PLOTLY_EXPORT_CONFIG = {
     "displayModeBar": "hover",
     "displaylogo": False,
@@ -44,10 +43,11 @@ PLOTLY_EXPORT_CONFIG = {
     ],
     "toImageButtonOptions": {
         "format": "png",
-        "filename": "spektrum_subpita_eeg",
+        "filename": "grafik_eeg_fir_vs_iir",
         "scale": 4,
     },
 }
+PLOTLY_CONFIG = PLOTLY_EXPORT_CONFIG
 
 CHANNEL_OPTIONS = [
     "Otomatis (Sesuai Sesi)",
